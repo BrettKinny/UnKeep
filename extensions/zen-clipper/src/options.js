@@ -36,7 +36,8 @@ input('save').addEventListener('click', async () => {
   try {
     const url = new URL(input('endpoint').value.trim());
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
-    origin = `${url.origin}/*`;
+    // Match patterns cannot carry a port; a host pattern covers every port.
+    origin = `${url.protocol}//${url.hostname}/*`;
   } catch {
     show('Enter the relay endpoint as an http(s) URL.', false);
     return;
