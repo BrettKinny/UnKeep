@@ -57,6 +57,8 @@ Google and Google Keep are trademarks of Google LLC.
   individually revocable.
 - **Agent access** through the `unkeep` CLI with scoped, revocable
   credentials.
+- **One-click web clipping** from Zen or Firefox with an experimental
+  [browser extension](extensions/zen-clipper/README.md).
 
 <p align="center">
   <img src="docs/images/phone-grid.png" alt="UnKeep's note grid on a phone" width="240">

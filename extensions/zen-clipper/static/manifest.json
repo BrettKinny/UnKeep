@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "UnKeep Clipper",
+  "version": "0.1.0",
+  "description": "One-click clipping of the current page (and any selected text) into your UnKeep vault, encrypted before it leaves the browser.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "clipper@unkeep.app",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "icons": { "48": "icon.svg", "96": "icon.svg" },
+  "action": {
+    "default_title": "Clip to UnKeep",
+    "default_icon": "icon.svg"
+  },
+  "background": { "scripts": ["background.js"], "type": "module" },
+  "permissions": ["activeTab", "scripting", "storage", "contextMenus", "notifications"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+U" },
+      "description": "Clip the current page to UnKeep"
+    }
+  }
+}

@@ -45,6 +45,8 @@ UnKeep is dual-purpose: a self-hosted Keep-style PWA for humans, and a scratchpa
 - `apps/web` — SvelteKit SPA (`adapter-static`, outputs to `apps/web/build/`). Consumes `@unkeep/core` and `@unkeep/client` as workspace dependencies.
 - `apps/server` — Zero-dependency Node 22.13+ relay: SQLite-backed sync API plus static PWA host. It stores ciphertext, credential hashes, record metadata, and temporary pairing state.
 
+Outside the workspaces, `extensions/zen-clipper` is an experimental Firefox/Zen MV3 extension that bundles `@unkeep/client` with esbuild and pushes one encrypted note per click using a read-write service bundle. It is not part of the container image or releases. `pnpm test:clipper` builds it and runs its tests (included in `pnpm test`).
+
 ### Key patterns
 
 - **Svelte 5 runes** — all reactive state uses `$state`, `$derived`, `$props`. No legacy stores or `$:` syntax.
