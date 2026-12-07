@@ -303,12 +303,16 @@ test('requires controlled license, build, and runtime stages with one base', () 
 test('requires the exact pinned runtime upgrades with matching OpenSSL', () => {
   const valid =
     'RUN apk add --no-cache --upgrade libcrypto3=3.5.8-r0 libssl3=3.5.8-r0 '
-    + 'musl-utils=1.2.6-r3 zlib=1.4-r0';
+    + 'musl-utils=1.2.6-r3 zlib=1.4-r0 '
+    + 'busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32';
   assert.deepEqual(parseRuntimePackagePins(valid), [
     { name: 'libcrypto3', version: '3.5.8-r0' },
     { name: 'libssl3', version: '3.5.8-r0' },
     { name: 'musl-utils', version: '1.2.6-r3' },
     { name: 'zlib', version: '1.4-r0' },
+    { name: 'busybox', version: '1.37.0-r32' },
+    { name: 'busybox-binsh', version: '1.37.0-r32' },
+    { name: 'ssl_client', version: '1.37.0-r32' },
   ]);
   for (const dockerfile of [
     '',
@@ -318,7 +322,10 @@ test('requires the exact pinned runtime upgrades with matching OpenSSL', () => {
     valid.replace('--upgrade ', ''),
     valid.replace(' musl-utils=1.2.6-r3', ''),
     valid.replace(' zlib=1.4-r0', ''),
-    `${valid} busybox=1.37.0-r0`,
+    `${valid} curl=8.17.0-r0`,
+    valid.replace('busybox-binsh=1.37.0-r32', 'busybox-binsh=1.37.0-r31'),
+    valid.replace('ssl_client=1.37.0-r32', 'ssl_client=1.37.0-r31'),
+    valid.replace(' ssl_client=1.37.0-r32', ''),
     valid.replace('musl-utils=1.2.6-r3 zlib=1.4-r0', 'zlib=1.4-r0 musl-utils=1.2.6-r3'),
   ]) {
     assert.throws(
