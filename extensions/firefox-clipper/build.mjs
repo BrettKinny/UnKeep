@@ -1,6 +1,6 @@
 // Bundles the clipper into dist/ and packs dist/ into an unsigned .xpi.
 // Run from the repo root after `pnpm build:packages`:
-//   node extensions/zen-clipper/build.mjs [--no-pack]
+//   node extensions/firefox-clipper/build.mjs [--no-pack]
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

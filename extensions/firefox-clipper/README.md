@@ -1,4 +1,7 @@
-# UnKeep Clipper (Zen / Firefox)
+# UnKeep Clipper for Firefox
+
+Works in Firefox 128+ and Firefox-based browsers such as Zen, LibreWolf and
+Floorp.
 
 One-click clipping of the current page into your UnKeep vault. The note is
 encrypted in the browser with `@unkeep/client`, the same code the PWA and CLI
@@ -19,11 +22,11 @@ button means the clip was saved. A red ! and a notification mean it failed.
 
 ```sh
 pnpm install && pnpm build:packages
-node extensions/zen-clipper/build.mjs      # → dist/ and unkeep-clipper.xpi
+node extensions/firefox-clipper/build.mjs      # → dist/ and unkeep-clipper.xpi
 pnpm test:clipper                           # unit tests + a round trip through a real relay
 ```
 
-## Install in Zen
+## Install
 
 - **To try it (removed when the browser restarts):** open `about:debugging#/runtime/this-firefox`,
   click **Load Temporary Add-on**, and choose `dist/manifest.json`.
@@ -31,18 +34,20 @@ pnpm test:clipper                           # unit tests + a round trip through 
   extension as *unlisted* on addons.mozilla.org, which is free and doesn't publish
   it. Then install the `.xpi` you get back:
   ```sh
-  npx web-ext sign --source-dir extensions/zen-clipper/dist --channel unlisted \
+  npx web-ext sign --source-dir extensions/firefox-clipper/dist --channel unlisted \
     --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
   ```
-  If your Zen build honours `xpinstall.signatures.required = false` in
-  `about:config`, you can install `unkeep-clipper.xpi` directly instead.
+  Zen, Firefox Developer Edition, Nightly and ESR honour
+  `xpinstall.signatures.required = false` in `about:config`; there you can
+  install `unkeep-clipper.xpi` directly from `about:addons` instead. Release and
+  beta Firefox ignore that setting.
 
 ## Connect it
 
 On a machine that's already paired:
 
 ```sh
-unkeep provision --name "zen clipper" --scope read-write
+unkeep provision --name "firefox clipper" --scope read-write
 ```
 
 The first click opens the settings page. Paste the bundle and press **Save**,

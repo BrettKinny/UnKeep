@@ -1,7 +1,7 @@
 // End-to-end check of the bundled background script against a real relay:
 // a toolbar click must produce a note another vault client can decrypt.
-// Run after `node extensions/zen-clipper/build.mjs`:
-//   node --test extensions/zen-clipper/test/
+// Run after `node extensions/firefox-clipper/build.mjs`:
+//   node --test extensions/firefox-clipper/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer } from '@unkeep/server/test';
@@ -78,7 +78,7 @@ test('a toolbar click stores an encrypted note the vault can read', async () => 
     const claimed = await new RelayClient(relay.endpoint).claimSetup(relay.setupToken, relay.instanceId, deviceId, 'owner');
     const owner = { endpoint: relay.endpoint, instanceId: claimed.instanceId, deviceId, credential: claimed.deviceCredential };
     const { masterKey } = await new DeviceKeyStore(new MemoryClientStorage()).provisionFirstDevice(owner.instanceId);
-    const minted = await new RelayClient(relay.endpoint, owner.credential).mintServiceCredential('zen clipper', 'read-write');
+    const minted = await new RelayClient(relay.endpoint, owner.credential).mintServiceCredential('firefox clipper', 'read-write');
 
     const page = { title: 'Example page', url: 'https://example.com/post', selection: 'the good bit', description: '' };
     const fake = fakeBrowser({
