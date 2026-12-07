@@ -15,6 +15,12 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
   draft) uses the protected `release` environment; staging pushes untagged
   digests and the final publish job only verifies what promotion vouched for.
 
+### Security
+
+- Runtime OpenSSL packages are pinned to `3.5.10-r0`. Alpine 3.24 replaced
+  `3.5.9-r0` with this update, so the old pin no longer installed and the
+  container build failed.
+
 ## [0.2.4] - 2026-11-12
 
 ### Added
