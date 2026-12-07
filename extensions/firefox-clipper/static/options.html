@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>UnKeep Clipper settings</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem; margin-top: .25rem; }
+    textarea { font-family: ui-monospace, monospace; min-height: 6rem; }
+    small { display: block; opacity: .75; font-weight: normal; }
+    .row { display: flex; gap: .5rem; margin-top: 1.25rem; }
+    button { font: inherit; padding: .4rem .9rem; cursor: pointer; }
+    #status { margin-top: 1rem; white-space: pre-wrap; }
+    .ok { color: #2e7d32; } .err { color: #c62828; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <h1>UnKeep Clipper</h1>
+  <p>
+    Mint a read-write bundle from a paired machine with
+    <code>unkeep provision --name "firefox clipper" --scope read-write</code>,
+    then paste its output below. The vault key decrypts your whole vault and is
+    stored in this browser profile, so treat the profile like a paired device.
+  </p>
+
+  <label for="bundle">Paste provision bundle
+    <small>Fills the fields below. KEY=VALUE lines or the <code>--json</code> object both work.</small>
+  </label>
+  <textarea id="bundle" spellcheck="false" placeholder="UNKEEP_ENDPOINT=https://…&#10;UNKEEP_CREDENTIAL=…&#10;UNKEEP_VAULT_KEY=…&#10;UNKEEP_SCOPE=read-write"></textarea>
+
+  <label for="endpoint">Relay endpoint</label>
+  <input id="endpoint" type="url" placeholder="https://unkeep.example.com" autocomplete="off">
+
+  <label for="credential">Service credential</label>
+  <input id="credential" type="password" autocomplete="off">
+
+  <label for="vaultKey">Vault key</label>
+  <input id="vaultKey" type="password" autocomplete="off">
+
+  <label for="labels">Labels for clips <small>Comma-separated; leave empty for none.</small></label>
+  <input id="labels" type="text" autocomplete="off">
+
+  <div class="row">
+    <button id="save" type="button">Save</button>
+    <button id="test" type="button">Test connection</button>
+  </div>
+  <p id="status" role="status"></p>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

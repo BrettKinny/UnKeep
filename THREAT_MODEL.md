@@ -149,7 +149,12 @@ plaintext, or credential outside the browser profile remains unaffected.
 
 CLI configuration and agent environment variables contain the raw vault key
 and bearer credential. File permissions reduce accidental disclosure but do
-not defend against compromise of the same user account. Plaintext exports,
+not defend against compromise of the same user account. The experimental browser clipper
+(`extensions/firefox-clipper`) stores a read-write service bundle, including the
+raw vault key, unwrapped in that browser profile's extension storage; any code
+that can read the profile or the extension's storage can decrypt the vault.
+It only creates notes and never pulls existing ones, but that is a property of
+its code, not a cryptographic limit. Plaintext exports,
 downloads, backups, swap, browser history, clipboard contents, crash reports,
 and terminal logs are outside UnKeep's cryptographic boundary.
 The CLI also keeps an interrupted `clip` input as a private `0600` plaintext
