@@ -24,7 +24,7 @@
     "notices": "node scripts/generate-third-party-notices.mjs",
     "notices:check": "node scripts/generate-third-party-notices.mjs --check",
     "test": "pnpm --filter @unkeep/core build && pnpm --filter @unkeep/client build && pnpm --filter @unkeep/core test && pnpm --filter @unkeep/client test && pnpm --filter @unkeep/cli test && pnpm --filter @unkeep/web test && pnpm --filter @unkeep/server test && pnpm test:clipper && node --test scripts/container-source-bundle.test.mjs scripts/release-workflow-security.test.mjs",
-    "test:clipper": "node extensions/firefox-clipper/build.mjs --no-pack && node --test --test-force-exit extensions/firefox-clipper/test/",
+    "test:clipper": "node extensions/firefox-clipper/build.mjs --no-pack && node --test --test-force-exit extensions/firefox-clipper/test/clip.test.mjs",
     "test:e2e": "pnpm build && playwright test",
     "smoke:packages": "node scripts/package-smoke.mjs"
   },

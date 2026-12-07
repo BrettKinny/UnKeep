@@ -1,7 +1,7 @@
 // End-to-end check of the bundled background script against a real relay:
 // a toolbar click must produce a note another vault client can decrypt.
 // Run after `node extensions/firefox-clipper/build.mjs`:
-//   node --test extensions/firefox-clipper/test/
+//   node --test extensions/firefox-clipper/test/clip.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer } from '@unkeep/server/test';
