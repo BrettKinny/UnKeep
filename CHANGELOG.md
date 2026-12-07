@@ -20,6 +20,9 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 - Runtime OpenSSL packages are pinned to `3.5.10-r0`. Alpine 3.24 replaced
   `3.5.9-r0` with this update, so the old pin no longer installed and the
   container build failed.
+- Runtime BusyBox packages (`busybox`, `busybox-binsh`, `ssl_client`) are
+  pinned to `1.37.0-r32`, which fixes CVE-2026-140044 (HIGH) in the base
+  image's `1.37.0-r31`.
 
 ## [0.2.4] - 2026-11-12
 

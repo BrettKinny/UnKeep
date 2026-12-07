@@ -261,9 +261,14 @@ export function parseRuntimePackagePins(
   if (matches.length !== 1) {
     fail('Dockerfile must contain one controlled runtime package upgrade');
   }
-  const allowed = ['libcrypto3', 'libssl3', 'musl-utils', 'zlib'];
+  // busybox, busybox-binsh, and ssl_client are subpackages of one origin and
+  // must move together, like libcrypto3 and libssl3.
+  const allowed = [
+    'libcrypto3', 'libssl3', 'musl-utils', 'zlib',
+    'busybox', 'busybox-binsh', 'ssl_client',
+  ];
   const pins = matches[0][1].split(/\s+/).map(token => {
-    const match = /^(libcrypto3|libssl3|musl-utils|zlib)=([A-Za-z0-9][A-Za-z0-9+_.-]*)$/
+    const match = /^(libcrypto3|libssl3|musl-utils|zlib|busybox|busybox-binsh|ssl_client)=([A-Za-z0-9][A-Za-z0-9+_.-]*)$/
       .exec(token);
     if (!match) fail(`Invalid controlled runtime package pin: ${token}`);
     return { name: match[1], version: match[2] };
@@ -272,10 +277,13 @@ export function parseRuntimePackagePins(
     pins.length !== allowed.length
     || pins.some((pin, index) => pin.name !== allowed[index])
     || pins[0].version !== pins[1].version
+    || pins[5].version !== pins[4].version
+    || pins[6].version !== pins[4].version
   ) {
     fail(
       'Runtime package upgrade must pin libcrypto3, libssl3 (matching), '
-      + 'musl-utils, and zlib, in that order',
+      + 'musl-utils, zlib, and busybox, busybox-binsh, ssl_client (matching), '
+      + 'in that order',
     );
   }
   return pins;
