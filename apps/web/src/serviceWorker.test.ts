@@ -5,7 +5,8 @@ const source = readFileSync(new URL('./service-worker.ts', import.meta.url), 'ut
 
 describe('service worker', () => {
   it('precaches the complete generated application shell', () => {
-    expect(source).toMatch(/import \{ build, files, prerendered, version \} from '\$service-worker'/);
+    expect(source).toMatch(/import \{ version \} from '\$app\/env'/);
+    expect(source).toMatch(/import \{ assets, immutable, prerendered \} from '\$app\/manifest'/);
     expect(source).toMatch(/cache\.addAll\(APP_SHELL\)/);
   });
 
