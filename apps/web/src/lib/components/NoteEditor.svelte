@@ -8,7 +8,7 @@
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
   import { extractPastedImages } from '$lib/clipboardPaste';
   import { isTextEntryTarget } from '$lib/shortcuts';
-  import { parseMarkdown, type MarkdownInline } from '$lib/markdown';
+
   import {
     downloadNoteMarkdown,
     noteShareTitle,
@@ -19,7 +19,7 @@
   import AttachmentChip from './AttachmentChip.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import PinIcon from './PinIcon.svelte';
-  import LinkedText from './LinkedText.svelte';
+
   import LinkPreviewCard from './LinkPreviewCard.svelte';
   import {
     hasPreviewContent,
@@ -87,13 +87,12 @@
       pendingOwnLabels = null;
       lastNoteHadChecklist = note.checkboxes !== undefined;
       showShareMenu = false;
-      mode = 'view';
       lastNoteId = note.id;
       return;
     }
     const hasChecklist = note.checkboxes !== undefined;
     if (!lastNoteHadChecklist && hasChecklist) {
-      // Content is represented by checklist items while in this mode. Any
+      // Content is represented by checklist items. Any
       // prior text draft is no longer the editor's active input.
       pendingOwnContent = null;
     } else if (lastNoteHadChecklist && !hasChecklist) {
@@ -129,9 +128,7 @@
   });
   let showColorPicker = $state(false);
   let showShareMenu = $state(false);
-  let mode = $state<'view' | 'edit'>('view');
   let deleting = $state(false);
-  let markdownBlocks = $derived(parseMarkdown(content));
   let dialogEl: HTMLDivElement | undefined = $state();
   let shareButtonEl: HTMLButtonElement | undefined = $state();
   let shareMenuEl: HTMLDivElement | undefined = $state();
@@ -152,15 +149,7 @@
     return colorMap[note.color ?? 'default'] ?? colorMap['default'];
   }
 
-  async function toggleEditMode() {
-    mode = mode === 'view' ? 'edit' : 'view';
-    showColorPicker = false;
-    showShareMenu = false;
-    if (mode === 'edit') {
-      await tick();
-      dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')?.focus();
-    }
-  }
+
 
   function handleContentChange() {
     if (readOnly) return;
@@ -349,32 +338,6 @@
   }
 </script>
 
-{#snippet renderInline(content: MarkdownInline[])}
-  {#each content as inline}
-    {#if inline.type === 'text'}
-      <LinkedText text={inline.text} />
-    {:else if inline.type === 'lineBreak'}
-      <br />
-    {:else if inline.type === 'code'}
-      <code class="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.9em]">{inline.text}</code>
-    {:else if inline.type === 'emphasis'}
-      <em><LinkedText text={inline.text} /></em>
-    {:else if inline.type === 'strong'}
-      <strong><LinkedText text={inline.text} /></strong>
-    {:else if inline.type === 'link'}
-      <!-- The parser only emits absolute http(s) links. -->
-      <!-- eslint-disable svelte/no-navigation-without-resolve -->
-      <a
-        href={inline.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="text-primary underline underline-offset-2 hover:no-underline"
-      >{inline.text}</a>
-      <!-- eslint-enable svelte/no-navigation-without-resolve -->
-    {/if}
-  {/each}
-{/snippet}
-
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
@@ -393,27 +356,22 @@
   >
     <!-- Content -->
     <div class="flex-1 overflow-y-auto p-4">
-      {#if mode === 'view'}
-        <h2 class="mb-3 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
-          {title || 'Untitled'}
-        </h2>
-      {:else}
-        <label for="edit-note-title" class="sr-only">Note title</label>
-        <input
-          id="edit-note-title"
-          bind:value={title}
-          oninput={handleTitleChange}
-          class="w-full mb-3 bg-transparent text-lg font-semibold text-on-surface outline-none"
-          placeholder="Title"
-        />
-      {/if}
+      <label for="edit-note-title" class="sr-only">Note title</label>
+      <input
+        id="edit-note-title"
+        bind:value={title}
+        oninput={handleTitleChange}
+        disabled={readOnly}
+        class="w-full mb-3 bg-transparent text-lg font-semibold text-on-surface outline-none"
+        placeholder="Title"
+      />
       {#if note.images?.some(attachment => isImageAttachment(attachment) && hasLocalAttachmentUrl(attachment))}
         <div class="grid grid-cols-2 gap-2 mb-3">
           {#each note.images as attachment}
             {#if isImageAttachment(attachment) && hasLocalAttachmentUrl(attachment)}
               <figure class="group/attachment relative overflow-hidden rounded">
                 <img src={attachment.url} alt={attachment.name} class="w-full max-h-48 object-cover" />
-                {#if mode === 'edit' && !readOnly}<button
+                {#if !readOnly}<button
                   type="button"
                   class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white opacity-80 hover:opacity-100 focus:opacity-100"
                   aria-label={`Remove ${attachment.name}`}
@@ -432,62 +390,12 @@
           {#each note.images.filter(attachment => !isImageAttachment(attachment)) as attachment}
             <AttachmentChip
               {attachment}
-              onRemove={mode === 'edit' && !readOnly ? () => void noteStore.removeAttachment(note.id, attachment.id) : undefined}
+              onRemove={!readOnly ? () => void noteStore.removeAttachment(note.id, attachment.id) : undefined}
             />
           {/each}
         </div>
       {/if}
-      {#if mode === 'view'}
-        {#if note.checkboxes}
-          <ul class="space-y-2 text-on-surface">
-            {#each note.checkboxes as item}
-              <li class="flex items-start gap-2">
-                <span class="mt-0.5" aria-hidden="true">{item.checked ? '☑' : '☐'}</span>
-                <span class:line-through={item.checked} class:text-on-surface-muted={item.checked}>
-                  <LinkedText text={item.text} />
-                </span>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <div class="min-h-[200px] text-on-surface">
-            {#each markdownBlocks as block}
-              {#if block.type === 'heading'}
-                <svelte:element
-                  this={`h${block.level}`}
-                  class="mb-2 mt-4 font-semibold leading-tight first:mt-0"
-                  class:text-2xl={block.level === 1}
-                  class:text-xl={block.level === 2}
-                  class:text-lg={block.level >= 3}
-                >{@render renderInline(block.content)}</svelte:element>
-              {:else if block.type === 'paragraph'}
-                <p class="my-2 leading-relaxed first:mt-0">{@render renderInline(block.content)}</p>
-              {:else if block.type === 'list' && block.ordered}
-                <ol start={block.start} class="my-2 list-decimal space-y-1 pl-6">
-                  {#each block.items as item}
-                    <li>{@render renderInline(item)}</li>
-                  {/each}
-                </ol>
-              {:else if block.type === 'list'}
-                <ul class="my-2 list-disc space-y-1 pl-6">
-                  {#each block.items as item}
-                    <li>{@render renderInline(item)}</li>
-                  {/each}
-                </ul>
-              {:else if block.type === 'codeBlock'}
-                <div class="my-3 overflow-hidden rounded-lg border border-border/60 bg-black/10">
-                  {#if block.language}
-                    <div class="border-b border-border/50 px-3 py-1 font-mono text-xs text-on-surface-muted">
-                      {block.language}
-                    </div>
-                  {/if}
-                  <pre class="overflow-x-auto p-3 text-sm"><code>{block.text}</code></pre>
-                </div>
-              {/if}
-            {/each}
-          </div>
-        {/if}
-      {:else if note.checkboxes}
+      {#if note.checkboxes}
         <ul class="space-y-2">
           {#each note.checkboxes as item, i}
             <li class="group flex items-center gap-2">
@@ -532,24 +440,15 @@
           placeholder="Note content..."
         ></textarea>
       {/if}
-      {#if mode === 'view'}
-        {#if note.labels?.length}
-          <div class="mt-4 flex flex-wrap gap-1">
-            {#each note.labels as label}
-              <span class="rounded-full bg-black/10 px-2 py-0.5 text-xs text-on-surface-muted">{label}</span>
-            {/each}
-          </div>
-        {/if}
-      {:else}
-        <label for="edit-note-labels" class="sr-only">Labels, separated by commas</label>
-        <input
-          id="edit-note-labels"
-          bind:value={labelsText}
-          onchange={handleLabelsChange}
-          class="w-full mt-4 bg-transparent text-base sm:text-sm text-on-surface-muted outline-none"
-          placeholder="Labels, separated by commas"
-        />
-      {/if}
+      <label for="edit-note-labels" class="sr-only">Labels, separated by commas</label>
+      <input
+        id="edit-note-labels"
+        bind:value={labelsText}
+        onchange={handleLabelsChange}
+        disabled={readOnly}
+        class="w-full mt-4 bg-transparent text-base sm:text-sm text-on-surface-muted outline-none"
+        placeholder="Labels, separated by commas"
+      />
       {#if linkPreviewItems.length}
         <div class="mt-4 grid gap-2">
           {#each linkPreviewItems as { url, preview } (url)}
@@ -588,20 +487,7 @@
           </div>
         {/if}
       </div>
-      <button
-        type="button"
-        onclick={() => void toggleEditMode()}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
-        title={mode === 'view' ? 'Edit note' : 'Done editing'}
-        aria-label={mode === 'view' ? 'Edit note' : 'Done editing'}
-      >
-        {#if mode === 'view'}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
-        {:else}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
-        {/if}
-      </button>
-      {#if mode === 'edit'}<label
+      <label
         class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
         title="Add attachment"
         aria-label="Add attachment"
@@ -625,7 +511,6 @@
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
       </button>
-      {/if}
       <div class="relative">
         <button
           bind:this={shareButtonEl}
