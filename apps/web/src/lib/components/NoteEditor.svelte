@@ -8,7 +8,8 @@
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
   import { extractPastedImages } from '$lib/clipboardPaste';
   import { isTextEntryTarget } from '$lib/shortcuts';
-
+  import { parseMarkdown, type MarkdownInline } from '$lib/markdown';
+  import { canonicalNoteLinkHref, extractNoteLinks } from '$lib/noteLinks';
   import {
     downloadNoteMarkdown,
     noteShareTitle,
@@ -19,7 +20,7 @@
   import AttachmentChip from './AttachmentChip.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import PinIcon from './PinIcon.svelte';
-
+  import LinkedText from './LinkedText.svelte';
   import LinkPreviewCard from './LinkPreviewCard.svelte';
   import {
     hasPreviewContent,
@@ -87,6 +88,7 @@
       pendingOwnLabels = null;
       lastNoteHadChecklist = note.checkboxes !== undefined;
       showShareMenu = false;
+      previewing = false;
       lastNoteId = note.id;
       return;
     }
@@ -128,7 +130,17 @@
   });
   let showColorPicker = $state(false);
   let showShareMenu = $state(false);
+  let previewing = $state(false);
+  let showRendered = $derived(readOnly || previewing);
   let deleting = $state(false);
+  let markdownBlocks = $derived(parseMarkdown(content));
+  let noteLinks = $derived(extractNoteLinks({ content, checkboxes: note.checkboxes }));
+  let previewedUrls = $derived(
+    new Set(linkPreviewItems.map(item => canonicalNoteLinkHref(item.url) ?? item.url)),
+  );
+  let unpreviewedLinks = $derived(
+    noteLinks.filter(link => !previewedUrls.has(link.href)),
+  );
   let dialogEl: HTMLDivElement | undefined = $state();
   let shareButtonEl: HTMLButtonElement | undefined = $state();
   let shareMenuEl: HTMLDivElement | undefined = $state();
@@ -149,7 +161,19 @@
     return colorMap[note.color ?? 'default'] ?? colorMap['default'];
   }
 
-
+  async function togglePreview() {
+    if (readOnly) return;
+    previewing = !previewing;
+    showColorPicker = false;
+    showShareMenu = false;
+    if (!previewing) {
+      await tick();
+      (
+        dialogEl?.querySelector<HTMLTextAreaElement>('#edit-note-content')
+        ?? dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')
+      )?.focus();
+    }
+  }
 
   function handleContentChange() {
     if (readOnly) return;
@@ -186,10 +210,12 @@
   }
 
   function handleRemoveCheckboxItem(itemId: string) {
+    if (readOnly) return;
     noteStore.removeChecklistItem(note.id, itemId);
   }
 
   async function handleDelete() {
+    if (readOnly) return;
     if (deleting) return;
     deleting = true;
     try {
@@ -322,6 +348,7 @@
   }
 
   function handleCheckboxKeydown(e: KeyboardEvent, index: number) {
+    if (readOnly) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       handleAddCheckboxItem();
@@ -337,6 +364,32 @@
     }
   }
 </script>
+
+{#snippet renderInline(content: MarkdownInline[])}
+  {#each content as inline}
+    {#if inline.type === 'text'}
+      <LinkedText text={inline.text} />
+    {:else if inline.type === 'lineBreak'}
+      <br />
+    {:else if inline.type === 'code'}
+      <code class="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.9em]">{inline.text}</code>
+    {:else if inline.type === 'emphasis'}
+      <em><LinkedText text={inline.text} /></em>
+    {:else if inline.type === 'strong'}
+      <strong><LinkedText text={inline.text} /></strong>
+    {:else if inline.type === 'link'}
+      <!-- The parser only emits absolute http(s) links. -->
+      <!-- eslint-disable svelte/no-navigation-without-resolve -->
+      <a
+        href={inline.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-primary underline underline-offset-2 hover:no-underline"
+      >{inline.text}</a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    {/if}
+  {/each}
+{/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -356,22 +409,27 @@
   >
     <!-- Content -->
     <div class="flex-1 overflow-y-auto p-4">
-      <label for="edit-note-title" class="sr-only">Note title</label>
-      <input
-        id="edit-note-title"
-        bind:value={title}
-        oninput={handleTitleChange}
-        disabled={readOnly}
-        class="w-full mb-3 bg-transparent text-lg font-semibold text-on-surface outline-none"
-        placeholder="Title"
-      />
+      {#if showRendered}
+        <h2 class="mb-3 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
+          {title || 'Untitled'}
+        </h2>
+      {:else}
+        <label for="edit-note-title" class="sr-only">Note title</label>
+        <input
+          id="edit-note-title"
+          bind:value={title}
+          oninput={handleTitleChange}
+          class="w-full mb-3 bg-transparent text-lg font-semibold text-on-surface outline-none"
+          placeholder="Title"
+        />
+      {/if}
       {#if note.images?.some(attachment => isImageAttachment(attachment) && hasLocalAttachmentUrl(attachment))}
         <div class="grid grid-cols-2 gap-2 mb-3">
           {#each note.images as attachment}
             {#if isImageAttachment(attachment) && hasLocalAttachmentUrl(attachment)}
               <figure class="group/attachment relative overflow-hidden rounded">
                 <img src={attachment.url} alt={attachment.name} class="w-full max-h-48 object-cover" />
-                {#if !readOnly}<button
+                {#if !showRendered}<button
                   type="button"
                   class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white opacity-80 hover:opacity-100 focus:opacity-100"
                   aria-label={`Remove ${attachment.name}`}
@@ -390,12 +448,62 @@
           {#each note.images.filter(attachment => !isImageAttachment(attachment)) as attachment}
             <AttachmentChip
               {attachment}
-              onRemove={!readOnly ? () => void noteStore.removeAttachment(note.id, attachment.id) : undefined}
+              onRemove={!showRendered ? () => void noteStore.removeAttachment(note.id, attachment.id) : undefined}
             />
           {/each}
         </div>
       {/if}
-      {#if note.checkboxes}
+      {#if showRendered}
+        {#if note.checkboxes}
+          <ul class="space-y-2 text-on-surface">
+            {#each note.checkboxes as item}
+              <li class="flex items-start gap-2">
+                <span class="mt-0.5" aria-hidden="true">{item.checked ? '☑' : '☐'}</span>
+                <span class:line-through={item.checked} class:text-on-surface-muted={item.checked}>
+                  <LinkedText text={item.text} />
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <div class="min-h-[200px] text-on-surface">
+            {#each markdownBlocks as block}
+              {#if block.type === 'heading'}
+                <svelte:element
+                  this={`h${block.level}`}
+                  class="mb-2 mt-4 font-semibold leading-tight first:mt-0"
+                  class:text-2xl={block.level === 1}
+                  class:text-xl={block.level === 2}
+                  class:text-lg={block.level >= 3}
+                >{@render renderInline(block.content)}</svelte:element>
+              {:else if block.type === 'paragraph'}
+                <p class="my-2 leading-relaxed first:mt-0">{@render renderInline(block.content)}</p>
+              {:else if block.type === 'list' && block.ordered}
+                <ol start={block.start} class="my-2 list-decimal space-y-1 pl-6">
+                  {#each block.items as item}
+                    <li>{@render renderInline(item)}</li>
+                  {/each}
+                </ol>
+              {:else if block.type === 'list'}
+                <ul class="my-2 list-disc space-y-1 pl-6">
+                  {#each block.items as item}
+                    <li>{@render renderInline(item)}</li>
+                  {/each}
+                </ul>
+              {:else if block.type === 'codeBlock'}
+                <div class="my-3 overflow-hidden rounded-lg border border-border/60 bg-black/10">
+                  {#if block.language}
+                    <div class="border-b border-border/50 px-3 py-1 font-mono text-xs text-on-surface-muted">
+                      {block.language}
+                    </div>
+                  {/if}
+                  <pre class="overflow-x-auto p-3 text-sm"><code>{block.text}</code></pre>
+                </div>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+      {:else if note.checkboxes}
         <ul class="space-y-2">
           {#each note.checkboxes as item, i}
             <li class="group flex items-center gap-2">
@@ -416,6 +524,7 @@
                 placeholder="List item"
               />
               <button
+                type="button"
                 onclick={() => handleRemoveCheckboxItem(item.id)}
                 class="p-1 text-on-surface-muted hover:text-danger opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition-opacity"
                 aria-label="Remove item"
@@ -425,7 +534,7 @@
             </li>
           {/each}
           <li>
-            <button onclick={handleAddCheckboxItem} class="text-sm text-on-surface-muted hover:text-on-surface">
+            <button type="button" onclick={handleAddCheckboxItem} class="text-sm text-on-surface-muted hover:text-on-surface">
               + Add item
             </button>
           </li>
@@ -440,15 +549,42 @@
           placeholder="Note content..."
         ></textarea>
       {/if}
-      <label for="edit-note-labels" class="sr-only">Labels, separated by commas</label>
-      <input
-        id="edit-note-labels"
-        bind:value={labelsText}
-        onchange={handleLabelsChange}
-        disabled={readOnly}
-        class="w-full mt-4 bg-transparent text-base sm:text-sm text-on-surface-muted outline-none"
-        placeholder="Labels, separated by commas"
-      />
+      {#if showRendered}
+        {#if note.labels?.length}
+          <div class="mt-4 flex flex-wrap gap-1">
+            {#each note.labels as label}
+              <span class="rounded-full bg-black/10 px-2 py-0.5 text-xs text-on-surface-muted">{label}</span>
+            {/each}
+          </div>
+        {/if}
+      {:else}
+        <label for="edit-note-labels" class="sr-only">Labels, separated by commas</label>
+        <input
+          id="edit-note-labels"
+          bind:value={labelsText}
+          onchange={handleLabelsChange}
+          class="w-full mt-4 bg-transparent text-base sm:text-sm text-on-surface-muted outline-none"
+          placeholder="Labels, separated by commas"
+        />
+      {/if}
+      {#if !showRendered && unpreviewedLinks.length}
+        <div class="mt-3 flex flex-wrap gap-1.5" aria-label="Note links">
+          {#each unpreviewedLinks as link (link.href)}
+            <!-- extractNoteLinks only emits absolute http(s) and mailto links. -->
+            <!-- eslint-disable svelte/no-navigation-without-resolve -->
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex max-w-full items-center gap-1 rounded-full border border-border/50 bg-black/5 px-2.5 py-1 text-xs text-primary underline decoration-primary/50 hover:bg-black/10 hover:decoration-primary dark:bg-white/5 dark:hover:bg-white/10"
+            >
+              <svg class="h-3 w-3 shrink-0 text-on-surface-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>
+              <span class="truncate">{link.label}</span>
+            </a>
+            <!-- eslint-enable svelte/no-navigation-without-resolve -->
+          {/each}
+        </div>
+      {/if}
       {#if linkPreviewItems.length}
         <div class="mt-4 grid gap-2">
           {#each linkPreviewItems as { url, preview } (url)}
@@ -504,12 +640,26 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
       </label>
       <button
+        type="button"
         onclick={() => noteStore.toggleChecklist(note.id)}
         class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
         title={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
         aria-label={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+      </button>
+      <button
+        type="button"
+        onclick={() => void togglePreview()}
+        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
+        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+      >
+        {#if previewing}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
+        {:else}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        {/if}
       </button>
       <div class="relative">
         <button

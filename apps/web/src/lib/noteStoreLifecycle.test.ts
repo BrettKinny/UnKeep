@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  ChecklistItem,
   Note,
   NoteAttachment,
   NoteMetadata,
@@ -61,6 +62,11 @@ let NoteStore: new (readVaultResources?: () => TestVaultResources) => {
   ): Promise<Note | null>;
   updateNote(id: string, updates: Partial<Omit<Note, 'id' | 'createdAt'>>): void;
   togglePin(id: string): void;
+  setColor(id: string, color: NonNullable<Note['color']>): void;
+  toggleChecklist(id: string): void;
+  addChecklistItem(noteId: string, text?: string): void;
+  updateChecklistItem(noteId: string, itemId: string, updates: Partial<Omit<ChecklistItem, 'id'>>): void;
+  removeChecklistItem(noteId: string, itemId: string): void;
   addAttachment(noteId: string, file: File): Promise<void>;
   addAttachments(noteId: string, files: readonly File[]): Promise<number>;
   removeAttachment(noteId: string, attachmentId: string): Promise<void>;
@@ -3553,5 +3559,42 @@ describe('NoteStore vault lifecycle', () => {
     ]);
     expect(trashedCount).toBe(0);
     expect(saveSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses text, metadata, and checklist mutations on trashed notes', async () => {
+    vi.useFakeTimers();
+    try {
+      const res = resources('refuse-trashed-edits');
+      const trashed: Note = {
+        ...note('trashed-checklist', ''),
+        title: 'Trashed title',
+        checkboxes: [{ id: 'item-1', text: 'Keep intact', checked: false }],
+        trashedAt: 100,
+      };
+      const adapter = new TestAdapter([trashed]);
+      const saveSpy = vi.spyOn(adapter, 'saveNoteWithPendingSync');
+      const store = new NoteStore(() => res);
+      await store.initWithAdapter(adapter, {});
+
+      store.updateNote(trashed.id, { title: 'Mutated', content: 'Mutated' });
+      store.togglePin(trashed.id);
+      store.setColor(trashed.id, 'yellow');
+      store.updateChecklistItem(trashed.id, 'item-1', { text: 'Mutated', checked: true });
+      store.addChecklistItem(trashed.id, 'Added');
+      store.removeChecklistItem(trashed.id, 'item-1');
+      store.toggleChecklist(trashed.id);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(store.notes[0]).toMatchObject({
+        title: 'Trashed title',
+        pinned: false,
+        checkboxes: [{ id: 'item-1', text: 'Keep intact', checked: false }],
+        trashedAt: 100,
+      });
+      expect(store.notes[0].color).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

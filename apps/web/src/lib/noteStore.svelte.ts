@@ -769,6 +769,7 @@ export class NoteStore {
     const idx = this.notes.findIndex(n => n.id === id);
     if (idx === -1) return;
     const note = this.notes[idx];
+    if (note.deleted || note.trashedAt !== undefined) return;
     Object.assign(note, updates, { updatedAt: Date.now() });
     this.debouncedSave(note);
   }
@@ -1656,25 +1657,23 @@ export class NoteStore {
 
   togglePin(id: string) {
     const note = this.notes.find(n => n.id === id);
-    if (note) {
-      note.pinned = !note.pinned;
-      note.updatedAt = Date.now();
-      this.persistNote(note);
-    }
+    if (!note || note.deleted || note.trashedAt !== undefined) return;
+    note.pinned = !note.pinned;
+    note.updatedAt = Date.now();
+    this.persistNote(note);
   }
 
   setColor(id: string, color: NoteColor) {
     const note = this.notes.find(n => n.id === id);
-    if (note) {
-      note.color = color;
-      note.updatedAt = Date.now();
-      this.persistNote(note);
-    }
+    if (!note || note.deleted || note.trashedAt !== undefined) return;
+    note.color = color;
+    note.updatedAt = Date.now();
+    this.persistNote(note);
   }
 
   toggleChecklist(id: string) {
     const note = this.notes.find(n => n.id === id);
-    if (!note) return;
+    if (!note || note.deleted || note.trashedAt !== undefined) return;
     if (note.checkboxes) {
       // Convert back to text
       note.content = note.checkboxes.map(c => `${c.checked ? '☑' : '☐'} ${c.text}`).join('\n');
@@ -1695,7 +1694,7 @@ export class NoteStore {
 
   addChecklistItem(noteId: string, text: string = '') {
     const note = this.notes.find(n => n.id === noteId);
-    if (!note || !note.checkboxes) return;
+    if (!note || note.deleted || note.trashedAt !== undefined || !note.checkboxes) return;
     note.checkboxes.push({ id: nanoid(), text, checked: false });
     note.updatedAt = Date.now();
     this.debouncedSave(note);
@@ -1703,7 +1702,7 @@ export class NoteStore {
 
   updateChecklistItem(noteId: string, itemId: string, updates: Partial<Omit<ChecklistItem, 'id'>>) {
     const note = this.notes.find(n => n.id === noteId);
-    if (!note || !note.checkboxes) return;
+    if (!note || note.deleted || note.trashedAt !== undefined || !note.checkboxes) return;
     const item = note.checkboxes.find(c => c.id === itemId);
     if (item) {
       Object.assign(item, updates);
@@ -1714,7 +1713,7 @@ export class NoteStore {
 
   removeChecklistItem(noteId: string, itemId: string) {
     const note = this.notes.find(n => n.id === noteId);
-    if (!note || !note.checkboxes) return;
+    if (!note || note.deleted || note.trashedAt !== undefined || !note.checkboxes) return;
     note.checkboxes = note.checkboxes.filter(c => c.id !== itemId);
     note.updatedAt = Date.now();
     this.debouncedSave(note);
