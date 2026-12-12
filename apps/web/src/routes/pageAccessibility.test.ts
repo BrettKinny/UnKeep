@@ -60,3 +60,22 @@ describe('main page keyboard shortcuts', () => {
     );
   });
 });
+
+describe('main page clipboard image paste', () => {
+  it('registers and tears down a single global paste listener', () => {
+    expect(source).toContain("window.addEventListener('paste', handleGlobalPaste)");
+    expect(source).toContain("window.removeEventListener('paste', handleGlobalPaste)");
+  });
+
+  it('ignores global paste in Trash, when a modal or menu is open, or inside text inputs', () => {
+    const handler = source.slice(
+      source.indexOf('function handleGlobalPaste'),
+      source.indexOf('async function createNoteFromPastedImages'),
+    );
+    expect(handler).toContain("if (event.defaultPrevented || !vaultReady || contentView === 'trash') return;");
+    expect(handler).toMatch(
+      /const modalOpen = Boolean\(editingNote\) \|\| showImporter \|\| showAccessManager \|\| showShortcuts\s*\|\| deleteConfirmation !== null \|\| menuOpen;/,
+    );
+    expect(handler).toContain('if (modalOpen || isTextEntryTarget(event.target)) return;');
+  });
+});

@@ -6,6 +6,8 @@
   import { encodeQuickSendNote, getShareUrl } from '$lib/quickSend';
   import { colorMap } from '$lib/colors';
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
+  import { extractPastedImages } from '$lib/clipboardPaste';
+  import { isTextEntryTarget } from '$lib/shortcuts';
   import { parseMarkdown, type MarkdownInline } from '$lib/markdown';
   import {
     downloadNoteMarkdown,
@@ -137,7 +139,9 @@
   onMount(() => {
     const previouslyFocused = document.activeElement;
     dialogEl?.focus();
+    window.addEventListener('paste', handlePaste);
     return () => {
+      window.removeEventListener('paste', handlePaste);
       if (previouslyFocused instanceof HTMLElement && document.contains(previouslyFocused)) {
         previouslyFocused.focus();
       }
@@ -245,6 +249,16 @@
 
   function handleBackdropClick(event: MouseEvent) {
     if (event.target === event.currentTarget) onClose();
+  }
+
+  function handlePaste(event: ClipboardEvent) {
+    if (readOnly || event.defaultPrevented) return;
+    const images = extractPastedImages(event.clipboardData, {
+      targetIsTextInput: isTextEntryTarget(event.target),
+    });
+    if (!images.length) return;
+    event.preventDefault();
+    void noteStore.addAttachments(note.id, images);
   }
 
   async function openShareMenu() {

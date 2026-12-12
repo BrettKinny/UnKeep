@@ -15,6 +15,7 @@
   import { listPendingShares, removePendingShares } from '$lib/shareTarget';
   import { toastStore } from '$lib/toast.svelte';
   import { trashNoteWithUndo } from '$lib/noteActions';
+  import { extractPastedImages } from '$lib/clipboardPaste';
   import { isActivatableTarget, isTextEntryTarget, matchShortcut, prefersAutofocusComposer, type ShortcutAction } from '$lib/shortcuts';
   import { nextNoteId, readNoteRects, type Direction } from '$lib/gridNavigation';
 
@@ -52,9 +53,11 @@
   onMount(() => {
     window.addEventListener('keydown', handleGlobalKeydown);
     window.addEventListener('focusin', followFocusedNote);
+    window.addEventListener('paste', handleGlobalPaste);
     return () => {
       window.removeEventListener('keydown', handleGlobalKeydown);
       window.removeEventListener('focusin', followFocusedNote);
+      window.removeEventListener('paste', handleGlobalPaste);
     };
   });
 
@@ -92,6 +95,27 @@
 
     event.preventDefault();
     runShortcut(shortcut.action, editingText);
+  }
+
+  function handleGlobalPaste(event: ClipboardEvent) {
+    if (event.defaultPrevented || !vaultReady || contentView === 'trash') return;
+    const modalOpen = Boolean(editingNote) || showImporter || showAccessManager || showShortcuts
+      || deleteConfirmation !== null || menuOpen;
+    if (modalOpen || isTextEntryTarget(event.target)) return;
+
+    const images = extractPastedImages(event.clipboardData, { targetIsTextInput: false });
+    if (!images.length) return;
+    event.preventDefault();
+    void createNoteFromPastedImages(images);
+  }
+
+  async function createNoteFromPastedImages(images: readonly File[]) {
+    const created = await noteStore.createNoteWithAttachments('', '', images);
+    if (!created) return;
+    if (noteStore.syncStatus !== 'offline') {
+      const count = created.images?.length ?? images.length;
+      toastStore.show(count === 1 ? 'Image saved as a new note' : `${count} images saved as a new note`);
+    }
   }
 
   function runShortcut(action: ShortcutAction, editingText: boolean) {

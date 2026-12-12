@@ -202,6 +202,25 @@ describe('component accessibility contracts', () => {
     expect(source).not.toContain('{#if attachment.url}');
   });
 
+  it('supports clipboard image paste in NoteEditor with read-only and cleanup guards', () => {
+    const source = componentSource('NoteEditor');
+
+    expect(source).toContain("window.addEventListener('paste', handlePaste)");
+    expect(source).toContain("window.removeEventListener('paste', handlePaste)");
+    expect(source).toContain('if (readOnly || event.defaultPrevented) return;');
+    expect(source).toContain('void noteStore.addAttachments(note.id, images);');
+  });
+
+  it('supports clipboard image paste in NoteInput with safe previews and atomic creation', () => {
+    const source = componentSource('NoteInput');
+
+    expect(source).toContain('onpaste={handlePaste}');
+    expect(source).toContain('safeAttachmentBlobType');
+    expect(source).toContain('URL.revokeObjectURL(item.previewUrl)');
+    expect(source).toContain('onDestroy(clearPendingAttachments)');
+    expect(source).toContain('noteStore.createNoteWithAttachments(');
+  });
+
   it('announces quarantine separately as a polite amber warning without retry semantics', () => {
     const source = componentSource('SyncStatus');
     const warningStart = source.indexOf('{#if noteStore.syncQuarantineCount > 0}');
