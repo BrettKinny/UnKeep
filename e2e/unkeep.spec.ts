@@ -655,4 +655,66 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(page.getByText(second, { exact: true })).toBeVisible();
     await expect(page.getByLabel('Note content')).toBeFocused();
   });
+
+  test('pastes clipboard screenshots in the composer, note editor, and main grid', async () => {
+    const pastePng = async (name: string) => {
+      await page.evaluate(
+        ({ bytes, fileName }) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File([new Uint8Array(bytes)], fileName, { type: 'image/png' }));
+          const target = document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : document.body;
+          target.dispatchEvent(new ClipboardEvent('paste', {
+            clipboardData: dataTransfer,
+            bubbles: true,
+            cancelable: true,
+          }));
+        },
+        { bytes: [...IMAGE_BYTES], fileName: name },
+      );
+    };
+
+    await page.goto('/');
+    await openComposer(page);
+
+    // 1. Paste a screenshot into the new-note composer, preview it, and save with a title.
+    const composerTitle = 'Composer clipboard screenshot';
+    await pastePng('composer-shot.png');
+    await expect(page.getByRole('img', { name: 'composer-shot.png' })).toBeVisible();
+    await page.getByLabel('Note title').fill(composerTitle);
+    await page.keyboard.press('Control+Enter');
+    await expect(page.getByRole('button', { name: `Edit note: ${composerTitle}` })).toBeVisible();
+    const composerCardImg = page.getByRole('img', { name: 'composer-shot.png' });
+    await expect(composerCardImg).toBeVisible();
+    await expect.poll(() => composerCardImg.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+    // 2. Open the note in view mode and paste a second screenshot directly into NoteEditor.
+    await page.getByRole('button', { name: `Edit note: ${composerTitle}` }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit note' });
+    await expect(editor).toBeVisible();
+    await pastePng('editor-shot.png');
+    const editorImg = editor.getByRole('img', { name: 'editor-shot.png' });
+    await expect(editorImg).toBeVisible();
+    await expect.poll(() => editorImg.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await editor.getByRole('button', { name: 'Close' }).click();
+    await expect(editor).toBeHidden();
+
+    // 3. Leave the composer and paste a screenshot onto the main grid to create a new note.
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    await pastePng('grid-shot.png');
+    const gridImg = page.getByRole('img', { name: 'grid-shot.png' });
+    await expect(gridImg).toBeVisible();
+    await expect.poll(() => gridImg.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+    // All three pasted screenshots must survive a full reload.
+    await page.reload();
+    for (const fileName of ['composer-shot.png', 'editor-shot.png', 'grid-shot.png']) {
+      const reloaded = page.getByRole('img', { name: fileName });
+      await expect(reloaded).toBeVisible();
+      await expect.poll(() => reloaded.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    }
+  });
 });

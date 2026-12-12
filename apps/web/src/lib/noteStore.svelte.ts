@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
 import type { Note, NoteAttachment, NoteColor, ChecklistItem } from '@unkeep/core';
-import { normalizeNoteRecord } from '@unkeep/core';
+import { MAX_NOTE_ATTACHMENTS, normalizeNoteRecord } from '@unkeep/core';
 import type {
   DurableNoteStorageAdapter,
   PendingNoteSync,
@@ -20,6 +20,7 @@ import { LocalNoteConflictError } from '@unkeep/core/experimental';
 import { toastStore } from './toast.svelte';
 import { clientStorage } from './clientStorage';
 import { attachmentSizeError } from './attachments';
+import { normalizeAttachmentMetadata } from './clipboardPaste';
 import {
   AttachmentStore,
   AttachmentUrlCache,
@@ -531,6 +532,52 @@ export class NoteStore {
     this.notes.push(note);
     void this.persistNote(note, { expectAbsent: true });
     return note;
+  }
+
+  async createNoteWithAttachments(
+    content: string,
+    title: string,
+    files: readonly File[],
+    options: { pinned?: boolean; color?: NoteColor } = {},
+  ): Promise<Note | null> {
+    const target = this.captureMutationTarget();
+    if (!target.adapter) return null;
+    const now = Date.now();
+    const noteId = nanoid();
+    const staged = await this.stageFilesForNote(noteId, files, 0, target);
+    if (staged === null) return null;
+    if (!staged.length && !content.trim() && !title.trim()) return null;
+
+    const note: Note = {
+      id: noteId,
+      title,
+      content,
+      createdAt: now,
+      updatedAt: now,
+      pinned: options.pinned ?? false,
+      archived: false,
+      ...(staged.length ? { images: staged.map(value => value.attachment) } : {}),
+    };
+    if (options.color && options.color !== 'default') note.color = options.color;
+
+    if (!await this.persistNote(note, { expectAbsent: true, deferVisibleSnapshot: true }, target)) {
+      await this.discardStagedAttachments(target, staged);
+      return null;
+    }
+    if (!target.context.isCurrent()) return null;
+    const hydrated = await target.urls.hydrate(note);
+    if (!target.context.isCurrent()) {
+      for (const { attachment } of staged) target.urls.release(noteId, attachment.id);
+      return null;
+    }
+    const existing = this.notes.find(value => value.id === hydrated.id);
+    if (existing) applyRemoteNote(existing, hydrated);
+    else this.notes.push(hydrated);
+    this.visibleNoteSnapshots.set(noteId, this.portableNote(hydrated));
+    if (this.syncStatus === 'offline' && staged.length > 0) {
+      toastStore.show('Attachment saved locally and queued for sync');
+    }
+    return hydrated;
   }
 
   async createReceivedNote(
@@ -1673,43 +1720,108 @@ export class NoteStore {
     this.debouncedSave(note);
   }
 
-  async addAttachment(noteId: string, file: File): Promise<void> {
-    const target = this.captureMutationTarget();
-    const sizeError = attachmentSizeError(file);
-    if (sizeError) {
-      if (target.context.isCurrent()) toastStore.show(sizeError);
-      return;
+  private async discardStagedAttachments(
+    target: VaultMutationTarget,
+    staged: ReadonlyArray<{ handle: StagedAttachmentHandle }>,
+  ): Promise<void> {
+    await Promise.allSettled(staged.map(value => target.attachments.discardStage(value.handle)));
+  }
+
+  private async stageFilesForNote(
+    noteId: string,
+    files: readonly File[],
+    existingCount: number,
+    target: VaultMutationTarget,
+  ): Promise<Array<{ attachment: NoteAttachment; handle: StagedAttachmentHandle }> | null> {
+    const candidates: Array<{ file: File; name: string; mimeType: string }> = [];
+    for (const file of files) {
+      const { name, mimeType } = normalizeAttachmentMetadata(file);
+      const sizeError = attachmentSizeError({ name, size: file.size });
+      if (sizeError) {
+        if (target.context.isCurrent()) toastStore.show(sizeError);
+        continue;
+      }
+      candidates.push({ file, name, mimeType });
     }
+    const remaining = Math.max(0, MAX_NOTE_ATTACHMENTS - existingCount);
+    if (candidates.length > remaining) {
+      if (target.context.isCurrent()) {
+        toastStore.show(`Notes can hold at most ${MAX_NOTE_ATTACHMENTS} attachments.`);
+      }
+      candidates.length = remaining;
+    }
+    if (!candidates.length) return [];
+
+    const staged: Array<{ attachment: NoteAttachment; handle: StagedAttachmentHandle }> = [];
+    try {
+      for (const candidate of candidates) {
+        const bytes = new Uint8Array(await candidate.file.arrayBuffer());
+        const sizeError = attachmentSizeError({ name: candidate.name, size: bytes.byteLength });
+        if (sizeError) {
+          if (target.context.isCurrent()) toastStore.show(sizeError);
+          continue;
+        }
+        const attachment: NoteAttachment = {
+          id: crypto.randomUUID(),
+          name: candidate.name,
+          mimeType: candidate.mimeType,
+          size: bytes.byteLength,
+        };
+        const handle = await target.attachments.stageUpload(noteId, attachment, bytes);
+        staged.push({ attachment, handle });
+      }
+      return staged;
+    } catch (error) {
+      await this.discardStagedAttachments(target, staged);
+      if (target.context.isCurrent()) {
+        toastStore.show(error instanceof Error ? error.message : 'Failed to save attachment');
+      }
+      return null;
+    }
+  }
+
+  async addAttachment(noteId: string, file: File): Promise<void> {
+    await this.addAttachments(noteId, [file]);
+  }
+
+  async addAttachments(noteId: string, files: readonly File[]): Promise<number> {
+    const target = this.captureMutationTarget();
     const note = this.notes.find(n => n.id === noteId);
-    if (!note) return;
-    const attachment: NoteAttachment = {
-      id: crypto.randomUUID(),
-      name: file.name,
-      mimeType: file.type || 'application/octet-stream',
-      size: file.size,
-    };
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const staged = await target.attachments.stageUpload(noteId, attachment, bytes);
-    const next = this.portableNote(note);
-    next.images = [...(next.images ?? []), attachment];
+    if (!note || note.deleted || note.trashedAt !== undefined) return 0;
+    const staged = await this.stageFilesForNote(noteId, files, note.images?.length ?? 0, target);
+    if (!staged || !staged.length) return 0;
+
+    const baseNote = target.context.isCurrent()
+      ? this.notes.find(n => n === note)
+      : note;
+    if (!baseNote
+      || baseNote.deleted
+      || baseNote.trashedAt !== undefined
+      || (baseNote.images?.length ?? 0) + staged.length > MAX_NOTE_ATTACHMENTS) {
+      await this.discardStagedAttachments(target, staged);
+      return 0;
+    }
+    const next = this.portableNote(baseNote);
+    next.images = [...(next.images ?? []), ...staged.map(value => value.attachment)];
     next.updatedAt = Date.now();
     if (!await this.persistNote(next, { deferVisibleSnapshot: true }, target)) {
-      await target.attachments.discardStage(staged);
-      return;
+      await this.discardStagedAttachments(target, staged);
+      return 0;
     }
-    if (!target.context.isCurrent()) return;
+    if (!target.context.isCurrent()) return staged.length;
     const hydrated = await target.urls.hydrate(next);
     if (!target.context.isCurrent()) {
-      target.urls.release(noteId, attachment.id);
-      return;
+      for (const { attachment } of staged) target.urls.release(noteId, attachment.id);
+      return staged.length;
     }
-    const current = this.notes.find(value => value === note);
+    const current = this.notes.find(value => value === baseNote);
     if (current) {
       current.images = hydrated.images;
       current.updatedAt = next.updatedAt;
       this.visibleNoteSnapshots.set(noteId, this.portableNote(current));
     }
     if (this.syncStatus === 'offline') toastStore.show('Attachment saved locally and queued for sync');
+    return staged.length;
   }
 
   async removeAttachment(noteId: string, attachmentId: string): Promise<void> {

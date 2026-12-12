@@ -1,20 +1,38 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import type { NoteColor } from '@unkeep/core';
+  import { onDestroy, tick } from 'svelte';
+  import { MAX_NOTE_ATTACHMENTS, type NoteColor } from '@unkeep/core';
   import { noteStore } from '$lib/noteStore.svelte';
+  import { toastStore } from '$lib/toast.svelte';
+  import { attachmentSizeError, safeAttachmentBlobType } from '$lib/attachments';
+  import { extractPastedImages } from '$lib/clipboardPaste';
   import { colorMap } from '$lib/colors';
-  import { isSaveChord } from '$lib/shortcuts';
+  import { isSaveChord, isTextEntryTarget } from '$lib/shortcuts';
   import ColorPicker from './ColorPicker.svelte';
   import PinIcon from './PinIcon.svelte';
+
+  interface PendingAttachment {
+    id: string;
+    file: File;
+    previewUrl: string;
+  }
 
   let expanded = $state(false);
   let content = $state('');
   let title = $state('');
   let pinned = $state(false);
   let color = $state<NoteColor>('default');
+  let pendingAttachments = $state<PendingAttachment[]>([]);
+  let saving = $state(false);
   let showColorPicker = $state(false);
   let draftEl: HTMLDivElement | undefined = $state();
   let inputEl: HTMLTextAreaElement | undefined = $state();
+
+  function clearPendingAttachments() {
+    for (const item of pendingAttachments) URL.revokeObjectURL(item.previewUrl);
+    pendingAttachments = [];
+  }
+
+  onDestroy(clearPendingAttachments);
 
   /** Expand the composer and put the cursor in it (also used by the `n` shortcut). */
   export async function focusInput() {
@@ -25,24 +43,99 @@
     inputEl?.focus();
   }
 
-  /** Create the note (when non-empty) and reset the draft; returns whether one was saved. */
-  function commitDraft(): boolean {
-    const hasText = Boolean(content.trim() || title.trim());
-    if (hasText) {
-      // createNote writes the local working copy straight away (no debounce).
-      noteStore.createNote(content.trim(), title.trim(), { pinned, color });
-      content = '';
-      title = '';
+  function addPendingImages(files: readonly File[]) {
+    const next: PendingAttachment[] = [];
+    for (const file of files) {
+      const sizeError = attachmentSizeError(file);
+      if (sizeError) {
+        toastStore.show(sizeError);
+        continue;
+      }
+      if (pendingAttachments.length + next.length >= MAX_NOTE_ATTACHMENTS) {
+        toastStore.show(`Notes can hold at most ${MAX_NOTE_ATTACHMENTS} attachments.`);
+        break;
+      }
+      const previewUrl = URL.createObjectURL(
+        new Blob([file], { type: safeAttachmentBlobType({ mimeType: file.type }) }),
+      );
+      next.push({ id: crypto.randomUUID(), file, previewUrl });
     }
-    pinned = false;
-    color = 'default';
-    showColorPicker = false;
-    return hasText;
+    if (!next.length) return;
+    pendingAttachments = [...pendingAttachments, ...next];
+    if (!expanded) {
+      expanded = true;
+      void tick().then(() => inputEl?.focus());
+    }
   }
 
-  function handleClose() {
-    commitDraft();
-    expanded = false;
+  function removePendingAttachment(id: string) {
+    const target = pendingAttachments.find(item => item.id === id);
+    if (!target) return;
+    // Keep focus inside the draft before removing a keyboard-activated button.
+    inputEl?.focus();
+    URL.revokeObjectURL(target.previewUrl);
+    pendingAttachments = pendingAttachments.filter(item => item.id !== id);
+  }
+
+  function handlePaste(event: ClipboardEvent) {
+    if (saving || event.defaultPrevented) return;
+    const images = extractPastedImages(event.clipboardData, {
+      targetIsTextInput: isTextEntryTarget(event.target),
+    });
+    if (!images.length) return;
+    event.preventDefault();
+    addPendingImages(images);
+  }
+
+  /** Create the note (when non-empty) and reset the draft; returns whether one was saved. */
+  async function commitDraft(): Promise<boolean> {
+    if (saving) return false;
+    const trimmedContent = content.trim();
+    const trimmedTitle = title.trim();
+    const files = pendingAttachments.map(item => item.file);
+    const hasDraft = Boolean(trimmedContent || trimmedTitle || files.length);
+    if (!hasDraft) {
+      pinned = false;
+      color = 'default';
+      showColorPicker = false;
+      return false;
+    }
+    if (!files.length) {
+      // createNote writes the local working copy straight away (no debounce).
+      noteStore.createNote(trimmedContent, trimmedTitle, { pinned, color });
+      content = '';
+      title = '';
+      pinned = false;
+      color = 'default';
+      showColorPicker = false;
+      return true;
+    }
+    saving = true;
+    try {
+      const created = await noteStore.createNoteWithAttachments(
+        trimmedContent,
+        trimmedTitle,
+        files,
+        { pinned, color },
+      );
+      if (!created) return false;
+      content = '';
+      title = '';
+      clearPendingAttachments();
+      pinned = false;
+      color = 'default';
+      showColorPicker = false;
+      return true;
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function handleClose() {
+    if (saving) return;
+    const hadDraft = Boolean(content.trim() || title.trim() || pendingAttachments.length);
+    const saved = await commitDraft();
+    if (!hadDraft || saved) expanded = false;
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -54,17 +147,18 @@
     if (isSaveChord(e)) {
       // Save and stay ready for the next paste: the composer stays open, empty and focused.
       e.preventDefault();
-      if (commitDraft()) inputEl?.focus();
+      void commitDraft().then((saved) => {
+        if (saved) inputEl?.focus();
+      });
       return;
     }
     if (e.key === 'Escape') {
-      handleClose();
-      inputEl?.blur();
+      void handleClose().then(() => inputEl?.blur());
     }
   }
 </script>
 
-<div class="mx-auto mb-8 max-w-2xl sm:mb-12">
+<div class="mx-auto mb-8 max-w-2xl sm:mb-12" onpaste={handlePaste}>
   <div
     class="relative rounded-lg border border-border bg-surface shadow-sm transition-all duration-150"
     class:shadow-md={expanded}
@@ -76,12 +170,37 @@
         onfocusout={(e) => {
           // Stay open while focus moves between the draft's own fields and controls.
           if (e.relatedTarget instanceof Node && draftEl?.contains(e.relatedTarget)) return;
+          if (saving) return;
           // An empty draft stays put: collapsing it on mousedown would shift the
           // grid under the pointer and swallow the click that caused the blur.
-          if (!content.trim() && !title.trim() && !pinned && color === 'default') return;
-          handleClose();
+          if (!content.trim() && !title.trim() && !pinned && color === 'default' && !pendingAttachments.length) return;
+          void handleClose();
         }}
       >
+        {#if pendingAttachments.length}
+          <div class="grid grid-cols-2 gap-2 px-4 pt-3">
+            {#each pendingAttachments as attachment (attachment.id)}
+              <figure class="group/attachment relative overflow-hidden rounded">
+                <img
+                  src={attachment.previewUrl}
+                  alt={attachment.file.name}
+                  class="max-h-48 w-full object-cover"
+                />
+                <button
+                  type="button"
+                  onmousedown={(e) => e.preventDefault()}
+                  onclick={() => removePendingAttachment(attachment.id)}
+                  disabled={saving}
+                  class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white opacity-80 hover:opacity-100 focus:opacity-100 disabled:opacity-40"
+                  aria-label={`Remove ${attachment.file.name}`}
+                  title={`Remove ${attachment.file.name}`}
+                >
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+              </figure>
+            {/each}
+          </div>
+        {/if}
         <label for="new-note-title" class="sr-only">Note title</label>
         <input
           id="new-note-title"
@@ -128,9 +247,10 @@
           <button
             type="button"
             onmousedown={(e) => e.preventDefault()}
-            onclick={() => { handleClose(); inputEl?.blur(); }}
-            class="px-4 py-1.5 text-sm text-on-surface-muted hover:text-on-surface rounded hover:bg-surface-dim transition-colors"
-          >Close</button>
+            onclick={() => { void handleClose().then(() => inputEl?.blur()); }}
+            disabled={saving}
+            class="px-4 py-1.5 text-sm text-on-surface-muted hover:text-on-surface rounded hover:bg-surface-dim transition-colors disabled:opacity-50"
+          >{saving ? 'Saving…' : 'Close'}</button>
         </div>
         {#if showColorPicker}
           <!-- Keep focus in the draft so picking a colour does not close it. -->

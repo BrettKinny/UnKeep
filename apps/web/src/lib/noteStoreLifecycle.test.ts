@@ -53,9 +53,16 @@ let NoteStore: new (readVaultResources?: () => TestVaultResources) => {
     content: string;
     attachments?: Array<{ name: string; mimeType: string; size: number; bytes: Uint8Array<ArrayBuffer> }>;
   }, options?: { idempotencyKey?: string; createdAt?: number }): Promise<Note>;
+  createNoteWithAttachments(
+    content: string,
+    title: string,
+    files: readonly File[],
+    options?: { pinned?: boolean; color?: Note['color'] },
+  ): Promise<Note | null>;
   updateNote(id: string, updates: Partial<Omit<Note, 'id' | 'createdAt'>>): void;
   togglePin(id: string): void;
   addAttachment(noteId: string, file: File): Promise<void>;
+  addAttachments(noteId: string, files: readonly File[]): Promise<number>;
   removeAttachment(noteId: string, attachmentId: string): Promise<void>;
   trashNote(noteId: string): Promise<boolean>;
   restoreTrashedNote(noteId: string): Promise<boolean>;
@@ -3427,5 +3434,124 @@ describe('NoteStore vault lifecycle', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('creates a note with multiple pasted attachments atomically and hydrates their local URLs', async () => {
+    const res = resources('create-with-attachments');
+    const adapter = new TestAdapter();
+    const saveSpy = vi.spyOn(adapter, 'saveNoteWithPendingSync');
+    const store = new NoteStore(() => res);
+    await store.initWithAdapter(adapter, {});
+
+    const first = new File([new Uint8Array([1, 2, 3])], 'shot-1.png', { type: 'image/png' });
+    const second = new File([new Uint8Array([4, 5])], '', { type: 'image/png' });
+    const created = await store.createNoteWithAttachments('caption', 'Screengrab', [first, second], {
+      pinned: true,
+      color: 'blue',
+    });
+
+    expect(created).not.toBeNull();
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(created?.images).toHaveLength(2);
+    expect(created?.images?.[0]).toMatchObject({ name: 'shot-1.png', mimeType: 'image/png', size: 3 });
+    expect(created?.images?.[0]?.url).toMatch(/^blob:/);
+    expect(created?.images?.[1]?.name).toMatch(/^pasted-image-\d{8}-\d{6}\.png$/);
+    expect(created?.images?.[1]?.size).toBe(2);
+    expect(created?.images?.[1]?.url).toMatch(/^blob:/);
+    expect(store.notes).toHaveLength(1);
+
+    const saved = await adapter.getNote(created!.id);
+    expect(saved.pinned).toBe(true);
+    expect(saved.color).toBe('blue');
+    expect(saved.images).toHaveLength(2);
+    await expect(res.attachments.get(created!.id, saved.images![0].id))
+      .resolves.toMatchObject({ bytes: new Uint8Array([1, 2, 3]) });
+    await expect(res.attachments.get(created!.id, saved.images![1].id))
+      .resolves.toMatchObject({ bytes: new Uint8Array([4, 5]) });
+  });
+
+  it('discards staged bytes and creates no ghost note when createNoteWithAttachments persistence fails', async () => {
+    const res = resources('create-with-attachments-fail');
+    const adapter = new TestAdapter();
+    vi.spyOn(adapter, 'saveNoteWithPendingSync').mockRejectedValue(new Error('quota exceeded'));
+    const store = new NoteStore(() => res);
+    await store.initWithAdapter(adapter, {});
+
+    const file = new File([new Uint8Array([9, 8, 7])], 'shot.png', { type: 'image/png' });
+    const created = await store.createNoteWithAttachments('', '', [file]);
+
+    expect(created).toBeNull();
+    expect(store.notes).toHaveLength(0);
+    await expect(res.attachments.stagedUploads()).resolves.toEqual([]);
+  });
+
+  it('rejects oversized pasted attachments without creating an empty note', async () => {
+    const res = resources('create-with-oversized-attachment');
+    const adapter = new TestAdapter();
+    const store = new NoteStore(() => res);
+    await store.initWithAdapter(adapter, {});
+
+    const oversized = new File([new Uint8Array([1])], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(oversized, 'size', { value: 25 * 1024 * 1024 + 1 });
+    const created = await store.createNoteWithAttachments('', '', [oversized]);
+
+    expect(created).toBeNull();
+    expect(store.notes).toHaveLength(0);
+    await expect(adapter.listNotes()).resolves.toEqual([]);
+  });
+
+  it('finishes createNoteWithAttachments only in the origin vault when the vault switches mid-read', async () => {
+    const oldResources = resources('create-old');
+    const newResources = resources('create-new');
+    let activeResources = oldResources;
+    const oldAdapter = new TestAdapter();
+    const newAdapter = new TestAdapter([note('new-note', 'new vault')]);
+    const store = new NoteStore(() => activeResources);
+    await store.initWithAdapter(oldAdapter, {});
+
+    const fileRead = deferred<ArrayBuffer>();
+    const file = new File(['png'], 'pasted.png', { type: 'image/png' });
+    vi.spyOn(file, 'arrayBuffer').mockImplementation(() => fileRead.promise);
+
+    const creating = store.createNoteWithAttachments('from old vault', '', [file]);
+    activeResources = newResources;
+    await store.initWithAdapter(newAdapter, {});
+    fileRead.resolve(new Uint8Array([7, 8, 9]).buffer);
+    const result = await creating;
+
+    expect(result).toBeNull();
+    const oldNotes = await oldAdapter.listNotes();
+    expect(oldNotes).toHaveLength(1);
+    const savedOld = await oldAdapter.getNote(oldNotes[0].id);
+    expect(savedOld.images).toHaveLength(1);
+    await expect(oldResources.attachments.get(savedOld.id, savedOld.images![0].id))
+      .resolves.toMatchObject({ bytes: new Uint8Array([7, 8, 9]) });
+    expect(store.notes.map(value => value.id)).toEqual(['new-note']);
+  });
+
+  it('adds multiple pasted attachments to an existing note in one atomic save and refuses trashed notes', async () => {
+    const res = resources('add-multiple-attachments');
+    const live = note('live-note', 'body');
+    const trashed = { ...note('trashed-note', 'old'), trashedAt: 100 };
+    const adapter = new TestAdapter([live, trashed]);
+    const saveSpy = vi.spyOn(adapter, 'saveNoteWithPendingSync');
+    const store = new NoteStore(() => res);
+    await store.initWithAdapter(adapter, {});
+
+    const addedCount = await store.addAttachments(live.id, [
+      new File([new Uint8Array([1, 2])], 'first.png', { type: 'image/png' }),
+      new File([new Uint8Array([3, 4, 5])], '../../evil/\x00second.png', { type: 'image/png' }),
+    ]);
+
+    expect(addedCount).toBe(2);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    const saved = await adapter.getNote(live.id);
+    expect(saved.images?.map(item => item.name)).toEqual(['first.png', 'second.png']);
+
+    const trashedCount = await store.addAttachments(trashed.id, [
+      new File([new Uint8Array([6])], 'blocked.png', { type: 'image/png' }),
+    ]);
+    expect(trashedCount).toBe(0);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
   });
 });
