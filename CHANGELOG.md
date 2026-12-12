@@ -8,6 +8,18 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-12
+
+### Added
+
+- Paste screenshots and raster images directly from the clipboard into the note
+  editor (in both view and edit modes), into the new-note composer with inline
+  previews and atomic multi-attachment saving, or anywhere on the main note grid
+  to create a new note immediately.
+- Experimental Firefox MV3 web clipper extension (`extensions/firefox-clipper`)
+  that encrypts and saves the current page as a note with one click using a
+  read-write service bundle.
+
 ### Changed
 
 - The release workflow now needs one manual approval instead of three. Only
@@ -336,7 +348,8 @@ collaboration.
 
 - Initial client-side encryption and input-hardening work.
 
-[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/BrettKinny/UnKeep/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/BrettKinny/UnKeep/compare/v0.2.1...v0.2.3
 [0.2.2]: https://github.com/BrettKinny/UnKeep/compare/v0.2.1...v0.2.2
