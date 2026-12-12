@@ -1,11 +1,14 @@
 /// <reference lib="webworker" />
 
-import { build, files, prerendered, version } from '$service-worker';
+import { version } from '$app/env';
+import { assets, immutable, prerendered } from '$app/manifest';
 import { redirectSharedParams, redirectSharedPost } from './lib/serviceWorkerShare';
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_NAME = `unkeep-${version}`;
-const APP_SHELL = [...new Set([...build, ...files, ...prerendered])];
+const APP_SHELL = [
+  ...new Set([...immutable, ...assets, ...prerendered].map((entry) => `/${entry.path.replace(/^\/+/, '')}`)),
+];
 
 worker.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));

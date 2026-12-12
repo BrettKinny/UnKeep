@@ -8,6 +8,20 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-12
+
+The first release since `0.2.4` to be published. It includes everything listed
+under `0.2.5`, which was tagged but never published.
+
+### Security
+
+- Resolved high and critical `pnpm audit` advisories that blocked `v0.2.5`
+  release gates: pinned transitive `cross-spawn` to `7.1.2` and upgraded
+  `@sveltejs/kit` to `3.5.2` (with `@sveltejs/adapter-static` `4.0.1`,
+  `@sveltejs/vite-plugin-svelte` `7.3.3`, and `vite` `8.4.2`, migrating
+  `svelte.config.js` into `apps/web/vite.config.ts` and updating the service
+  worker to `$app/env` + `$app/manifest`).
+
 ## [0.2.5] - 2026-12-12
 
 ### Added
@@ -348,7 +362,8 @@ collaboration.
 
 - Initial client-side encryption and input-hardening work.
 
-[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.6
 [0.2.5]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/BrettKinny/UnKeep/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/BrettKinny/UnKeep/compare/v0.2.1...v0.2.3
