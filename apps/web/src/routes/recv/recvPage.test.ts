@@ -22,4 +22,12 @@ describe('Quick Send receive route', () => {
     expect(source.indexOf('history.replaceState')).toBeLessThan(source.indexOf('decodeQuickSendNote(hash)'));
     expect(source).toContain('Quick Send links do not expire and cannot be revoked');
   });
+
+  it('uses the shared accessible checkbox in the preview while keeping plain-text copy glyphs', () => {
+    const template = source.slice(source.indexOf('</script>'));
+    expect(template).toContain('<TaskCheckbox checked={item.checked}');
+    expect(template).not.toMatch(/[☑☐]/);
+    expect(template).not.toContain('aria-hidden="true">{item.checked');
+    expect(source).toContain("item.checked ? '☑' : '☐'");
+  });
 });

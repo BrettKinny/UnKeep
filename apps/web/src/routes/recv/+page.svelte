@@ -6,6 +6,7 @@
   import AuthVaultGate, { type VaultReady } from '$lib/components/AuthVaultGate.svelte';
   import Toast from '$lib/components/Toast.svelte';
   import LinkedText from '$lib/components/LinkedText.svelte';
+  import TaskCheckbox from '$lib/components/TaskCheckbox.svelte';
 
   let received = $state<QuickSendNote | null>(null);
   let error = $state('');
@@ -96,8 +97,11 @@
         {#if received.checkboxes?.length}
           <ul class="grid gap-2 text-sm text-on-surface">
             {#each received.checkboxes as item}
-              <li class:line-through={item.checked} class:text-on-surface-muted={item.checked}>
-                <span aria-hidden="true">{item.checked ? '☑' : '☐'}</span> <LinkedText text={item.text} />
+              <li class="flex items-start gap-2">
+                <TaskCheckbox checked={item.checked} class="mt-0.5" />
+                <span class:line-through={item.checked} class:text-on-surface-muted={item.checked}>
+                  <LinkedText text={item.text} />
+                </span>
               </li>
             {/each}
           </ul>
