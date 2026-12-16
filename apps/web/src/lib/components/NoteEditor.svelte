@@ -400,17 +400,33 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={dialogEl}
-    class="w-full max-w-lg rounded-lg shadow-xl max-h-[85dvh] flex flex-col"
+    class="relative w-full max-w-lg rounded-lg shadow-xl max-h-[85dvh] flex flex-col"
     style="background-color: {bgColor()}"
     role="dialog"
     aria-modal="true"
     aria-label={readOnly ? 'View trashed note' : 'Edit note'}
     tabindex="-1"
   >
+    {#if !readOnly}
+      <button
+        type="button"
+        onclick={() => void togglePreview()}
+        class="absolute right-2 top-2 z-10 p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
+        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-pressed={previewing}
+      >
+        {#if previewing}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
+        {:else}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        {/if}
+      </button>
+    {/if}
     <!-- Content -->
     <div class="flex-1 overflow-y-auto p-4">
       {#if showRendered}
-        <h2 class="mb-3 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
+        <h2 class="mb-3 pr-12 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
           {title || 'Untitled'}
         </h2>
       {:else}
@@ -419,7 +435,7 @@
           id="edit-note-title"
           bind:value={title}
           oninput={handleTitleChange}
-          class="w-full mb-3 bg-transparent text-lg font-semibold text-on-surface outline-none"
+          class="w-full mb-3 pr-12 bg-transparent text-lg font-semibold text-on-surface outline-none"
           placeholder="Title"
         />
       {/if}
@@ -647,19 +663,6 @@
         aria-label={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => void togglePreview()}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
-        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
-        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
-      >
-        {#if previewing}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
-        {:else}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        {/if}
       </button>
       <div class="relative">
         <button
