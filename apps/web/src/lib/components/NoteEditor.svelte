@@ -8,7 +8,6 @@
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
   import { extractPastedImages } from '$lib/clipboardPaste';
   import { isTextEntryTarget } from '$lib/shortcuts';
-  import { parseMarkdown, type MarkdownInline } from '$lib/markdown';
   import { canonicalNoteLinkHref, extractNoteLinks } from '$lib/noteLinks';
   import {
     downloadNoteMarkdown,
@@ -22,6 +21,8 @@
   import PinIcon from './PinIcon.svelte';
   import LinkedText from './LinkedText.svelte';
   import LinkPreviewCard from './LinkPreviewCard.svelte';
+  import MarkdownView from './MarkdownView.svelte';
+  import TaskCheckbox from './TaskCheckbox.svelte';
   import {
     hasPreviewContent,
     linkPreviews,
@@ -133,7 +134,6 @@
   let previewing = $state(true);
   let showRendered = $derived(readOnly || previewing);
   let deleting = $state(false);
-  let markdownBlocks = $derived(parseMarkdown(content));
   let noteLinks = $derived(extractNoteLinks({ content, checkboxes: note.checkboxes }));
   let previewedUrls = $derived(
     new Set(linkPreviewItems.map(item => canonicalNoteLinkHref(item.url) ?? item.url)),
@@ -404,32 +404,6 @@
   }
 </script>
 
-{#snippet renderInline(content: MarkdownInline[])}
-  {#each content as inline}
-    {#if inline.type === 'text'}
-      <LinkedText text={inline.text} />
-    {:else if inline.type === 'lineBreak'}
-      <br />
-    {:else if inline.type === 'code'}
-      <code class="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.9em]">{inline.text}</code>
-    {:else if inline.type === 'emphasis'}
-      <em><LinkedText text={inline.text} /></em>
-    {:else if inline.type === 'strong'}
-      <strong><LinkedText text={inline.text} /></strong>
-    {:else if inline.type === 'link'}
-      <!-- The parser only emits absolute http(s) links. -->
-      <!-- eslint-disable svelte/no-navigation-without-resolve -->
-      <a
-        href={inline.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="text-primary underline underline-offset-2 hover:no-underline"
-      >{inline.text}</a>
-      <!-- eslint-enable svelte/no-navigation-without-resolve -->
-    {/if}
-  {/each}
-{/snippet}
-
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
@@ -537,7 +511,7 @@
           <ul class="space-y-2 text-on-surface">
             {#each note.checkboxes as item}
               <li class="flex items-start gap-2">
-                <span class="mt-0.5" aria-hidden="true">{item.checked ? '☑' : '☐'}</span>
+                <TaskCheckbox checked={item.checked} class="mt-0.5" />
                 <span class:line-through={item.checked} class:text-on-surface-muted={item.checked}>
                   <LinkedText text={item.text} />
                 </span>
@@ -546,40 +520,7 @@
           </ul>
         {:else}
           <div class="text-on-surface">
-            {#each markdownBlocks as block}
-              {#if block.type === 'heading'}
-                <svelte:element
-                  this={`h${block.level}`}
-                  class="mb-2 mt-4 font-semibold leading-tight first:mt-0"
-                  class:text-2xl={block.level === 1}
-                  class:text-xl={block.level === 2}
-                  class:text-lg={block.level >= 3}
-                >{@render renderInline(block.content)}</svelte:element>
-              {:else if block.type === 'paragraph'}
-                <p class="my-2 leading-relaxed first:mt-0">{@render renderInline(block.content)}</p>
-              {:else if block.type === 'list' && block.ordered}
-                <ol start={block.start} class="my-2 list-decimal space-y-1 pl-6">
-                  {#each block.items as item}
-                    <li>{@render renderInline(item)}</li>
-                  {/each}
-                </ol>
-              {:else if block.type === 'list'}
-                <ul class="my-2 list-disc space-y-1 pl-6">
-                  {#each block.items as item}
-                    <li>{@render renderInline(item)}</li>
-                  {/each}
-                </ul>
-              {:else if block.type === 'codeBlock'}
-                <div class="my-3 overflow-hidden rounded-lg border border-border/60 bg-black/10">
-                  {#if block.language}
-                    <div class="border-b border-border/50 px-3 py-1 font-mono text-xs text-on-surface-muted">
-                      {block.language}
-                    </div>
-                  {/if}
-                  <pre class="overflow-x-auto p-3 text-sm"><code>{block.text}</code></pre>
-                </div>
-              {/if}
-            {/each}
+            <MarkdownView content={content} />
           </div>
         {/if}
         </div>

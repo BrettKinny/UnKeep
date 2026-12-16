@@ -9,6 +9,8 @@
   import ColorPicker from './ColorPicker.svelte';
   import LinkedText from './LinkedText.svelte';
   import LinkPreviewCard from './LinkPreviewCard.svelte';
+  import MarkdownView from './MarkdownView.svelte';
+  import TaskCheckbox from './TaskCheckbox.svelte';
   import {
     hasPreviewContent,
     isBareLinkNote,
@@ -202,8 +204,9 @@
   {#if note.checkboxes && note.checkboxes.length > 0}
     <ul class="space-y-1 text-sm text-on-surface">
       {#each note.checkboxes.slice(0, 8) as item}
-        <li class="flex items-center gap-2">
-          <span class={item.checked ? 'line-through text-on-surface-muted' : ''}>{item.checked ? '☑' : '☐'} <LinkedText text={item.text} /></span>
+        <li class="flex items-start gap-2">
+          <TaskCheckbox checked={item.checked} class="mt-0.5" />
+          <span class={item.checked ? 'line-through text-on-surface-muted' : ''}><LinkedText text={item.text} /></span>
         </li>
       {/each}
       {#if note.checkboxes.length > 8}
@@ -211,7 +214,9 @@
       {/if}
     </ul>
   {:else if !hideBareLink}
-    <p class="text-sm text-on-surface whitespace-pre-wrap line-clamp-6"><LinkedText text={note.content} /></p>
+    <div class="line-clamp-6 text-sm leading-snug text-on-surface">
+      <MarkdownView content={note.content} compact />
+    </div>
   {/if}
 
   {#if previews.length}
