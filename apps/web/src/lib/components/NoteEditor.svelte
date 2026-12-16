@@ -9,6 +9,7 @@
   import { extractPastedImages } from '$lib/clipboardPaste';
   import { isTextEntryTarget } from '$lib/shortcuts';
   import { parseMarkdown, type MarkdownInline } from '$lib/markdown';
+  import { canonicalNoteLinkHref, extractNoteLinks } from '$lib/noteLinks';
   import {
     downloadNoteMarkdown,
     noteShareTitle,
@@ -87,13 +88,13 @@
       pendingOwnLabels = null;
       lastNoteHadChecklist = note.checkboxes !== undefined;
       showShareMenu = false;
-      mode = 'view';
+      previewing = true;
       lastNoteId = note.id;
       return;
     }
     const hasChecklist = note.checkboxes !== undefined;
     if (!lastNoteHadChecklist && hasChecklist) {
-      // Content is represented by checklist items while in this mode. Any
+      // Content is represented by checklist items. Any
       // prior text draft is no longer the editor's active input.
       pendingOwnContent = null;
     } else if (lastNoteHadChecklist && !hasChecklist) {
@@ -129,9 +130,17 @@
   });
   let showColorPicker = $state(false);
   let showShareMenu = $state(false);
-  let mode = $state<'view' | 'edit'>('view');
+  let previewing = $state(true);
+  let showRendered = $derived(readOnly || previewing);
   let deleting = $state(false);
   let markdownBlocks = $derived(parseMarkdown(content));
+  let noteLinks = $derived(extractNoteLinks({ content, checkboxes: note.checkboxes }));
+  let previewedUrls = $derived(
+    new Set(linkPreviewItems.map(item => canonicalNoteLinkHref(item.url) ?? item.url)),
+  );
+  let unpreviewedLinks = $derived(
+    noteLinks.filter(link => !previewedUrls.has(link.href)),
+  );
   let dialogEl: HTMLDivElement | undefined = $state();
   let shareButtonEl: HTMLButtonElement | undefined = $state();
   let shareMenuEl: HTMLDivElement | undefined = $state();
@@ -152,14 +161,57 @@
     return colorMap[note.color ?? 'default'] ?? colorMap['default'];
   }
 
-  async function toggleEditMode() {
-    mode = mode === 'view' ? 'edit' : 'view';
+  async function focusEditorField(target: 'title' | 'content') {
+    await tick();
+    if (target === 'title') {
+      dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')?.focus();
+      return;
+    }
+    (
+      dialogEl?.querySelector<HTMLTextAreaElement>('#edit-note-content')
+      ?? dialogEl?.querySelector<HTMLInputElement>('.checklist-input')
+      ?? dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')
+    )?.focus();
+  }
+
+  async function enterEditMode(target: 'title' | 'content' = 'content') {
+    if (readOnly || !previewing) return;
+    previewing = false;
     showColorPicker = false;
     showShareMenu = false;
-    if (mode === 'edit') {
-      await tick();
-      dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')?.focus();
-    }
+    await focusEditorField(target);
+  }
+
+  async function togglePreview() {
+    if (readOnly) return;
+    previewing = !previewing;
+    showColorPicker = false;
+    showShareMenu = false;
+    if (!previewing) await focusEditorField('content');
+  }
+
+  // Where the last pointer press on the rendered body started, so a drag
+  // (for example selecting text to copy) is not mistaken for a click.
+  let renderedPointerStart: { x: number; y: number } | null = null;
+  const CLICK_DRAG_TOLERANCE_PX = 5;
+
+  function handleRenderedBodyPointerDown(event: PointerEvent) {
+    renderedPointerStart = { x: event.clientX, y: event.clientY };
+  }
+
+  function handleRenderedBodyClick(event: MouseEvent) {
+    if (readOnly) return;
+    if (event.target instanceof Element && event.target.closest('a, button')) return;
+    const start = renderedPointerStart;
+    renderedPointerStart = null;
+    if (
+      start
+      && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_DRAG_TOLERANCE_PX
+    ) return;
+    // Releasing a text selection still fires click; keep the reader in preview.
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    void enterEditMode('content');
   }
 
   function handleContentChange() {
@@ -197,10 +249,12 @@
   }
 
   function handleRemoveCheckboxItem(itemId: string) {
+    if (readOnly) return;
     noteStore.removeChecklistItem(note.id, itemId);
   }
 
   async function handleDelete() {
+    if (readOnly) return;
     if (deleting) return;
     deleting = true;
     try {
@@ -333,6 +387,7 @@
   }
 
   function handleCheckboxKeydown(e: KeyboardEvent, index: number) {
+    if (readOnly) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       handleAddCheckboxItem();
@@ -384,18 +439,42 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={dialogEl}
-    class="w-full max-w-lg rounded-lg shadow-xl max-h-[85dvh] flex flex-col"
+    class="relative w-full max-w-lg rounded-lg shadow-xl max-h-[85dvh] flex flex-col"
     style="background-color: {bgColor()}"
     role="dialog"
     aria-modal="true"
     aria-label={readOnly ? 'View trashed note' : 'Edit note'}
     tabindex="-1"
   >
+    {#if !readOnly}
+      <button
+        type="button"
+        onclick={() => void togglePreview()}
+        class="absolute right-2 top-2 z-10 p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
+        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-pressed={previewing}
+      >
+        {#if previewing}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        {:else}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
+        {/if}
+      </button>
+    {/if}
     <!-- Content -->
     <div class="flex-1 overflow-y-auto p-4">
-      {#if mode === 'view'}
-        <h2 class="mb-3 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
-          {title || 'Untitled'}
+      {#if showRendered}
+        <h2 class="mb-3 pr-12 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
+          {#if readOnly}
+            {title || 'Untitled'}
+          {:else}
+            <button
+              type="button"
+              onclick={() => void enterEditMode('title')}
+              class="block w-full cursor-text text-left font-semibold text-inherit"
+            >{title || 'Untitled'}</button>
+          {/if}
         </h2>
       {:else}
         <label for="edit-note-title" class="sr-only">Note title</label>
@@ -403,7 +482,7 @@
           id="edit-note-title"
           bind:value={title}
           oninput={handleTitleChange}
-          class="w-full mb-3 bg-transparent text-lg font-semibold text-on-surface outline-none"
+          class="w-full mb-3 pr-12 bg-transparent text-lg font-semibold text-on-surface outline-none"
           placeholder="Title"
         />
       {/if}
@@ -413,7 +492,7 @@
             {#if isImageAttachment(attachment) && hasLocalAttachmentUrl(attachment)}
               <figure class="group/attachment relative overflow-hidden rounded">
                 <img src={attachment.url} alt={attachment.name} class="w-full max-h-48 object-cover" />
-                {#if mode === 'edit' && !readOnly}<button
+                {#if !showRendered}<button
                   type="button"
                   class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white opacity-80 hover:opacity-100 focus:opacity-100"
                   aria-label={`Remove ${attachment.name}`}
@@ -432,12 +511,28 @@
           {#each note.images.filter(attachment => !isImageAttachment(attachment)) as attachment}
             <AttachmentChip
               {attachment}
-              onRemove={mode === 'edit' && !readOnly ? () => void noteStore.removeAttachment(note.id, attachment.id) : undefined}
+              onRemove={!showRendered ? () => void noteStore.removeAttachment(note.id, attachment.id) : undefined}
             />
           {/each}
         </div>
       {/if}
-      {#if mode === 'view'}
+      {#if showRendered}
+        <!-- Mouse/touch shortcut only: keyboard and screen-reader users get the
+             explicit edit button below, so the wrapper needs no key handler. -->
+        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+        <div
+          class="min-h-[200px]"
+          class:cursor-text={!readOnly}
+          onpointerdown={handleRenderedBodyPointerDown}
+          onclick={handleRenderedBodyClick}
+        >
+        {#if !readOnly}
+          <button
+            type="button"
+            onclick={() => void enterEditMode('content')}
+            class="sr-only focus:not-sr-only focus:mb-2 focus:inline-block focus:rounded-md focus:bg-black/10 focus:px-3 focus:py-1 focus:text-sm focus:text-on-surface"
+          >{note.checkboxes ? 'Edit checklist' : 'Edit text'}</button>
+        {/if}
         {#if note.checkboxes}
           <ul class="space-y-2 text-on-surface">
             {#each note.checkboxes as item}
@@ -450,7 +545,7 @@
             {/each}
           </ul>
         {:else}
-          <div class="min-h-[200px] text-on-surface">
+          <div class="text-on-surface">
             {#each markdownBlocks as block}
               {#if block.type === 'heading'}
                 <svelte:element
@@ -487,6 +582,7 @@
             {/each}
           </div>
         {/if}
+        </div>
       {:else if note.checkboxes}
         <ul class="space-y-2">
           {#each note.checkboxes as item, i}
@@ -508,6 +604,7 @@
                 placeholder="List item"
               />
               <button
+                type="button"
                 onclick={() => handleRemoveCheckboxItem(item.id)}
                 class="p-1 text-on-surface-muted hover:text-danger opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition-opacity"
                 aria-label="Remove item"
@@ -517,7 +614,7 @@
             </li>
           {/each}
           <li>
-            <button onclick={handleAddCheckboxItem} class="text-sm text-on-surface-muted hover:text-on-surface">
+            <button type="button" onclick={handleAddCheckboxItem} class="text-sm text-on-surface-muted hover:text-on-surface">
               + Add item
             </button>
           </li>
@@ -532,7 +629,7 @@
           placeholder="Note content..."
         ></textarea>
       {/if}
-      {#if mode === 'view'}
+      {#if showRendered}
         {#if note.labels?.length}
           <div class="mt-4 flex flex-wrap gap-1">
             {#each note.labels as label}
@@ -549,6 +646,24 @@
           class="w-full mt-4 bg-transparent text-base sm:text-sm text-on-surface-muted outline-none"
           placeholder="Labels, separated by commas"
         />
+      {/if}
+      {#if !showRendered && unpreviewedLinks.length}
+        <div class="mt-3 flex flex-wrap gap-1.5" aria-label="Note links">
+          {#each unpreviewedLinks as link (link.href)}
+            <!-- extractNoteLinks only emits absolute http(s) and mailto links. -->
+            <!-- eslint-disable svelte/no-navigation-without-resolve -->
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex max-w-full items-center gap-1 rounded-full border border-border/50 bg-black/5 px-2.5 py-1 text-xs text-primary underline decoration-primary/50 hover:bg-black/10 hover:decoration-primary dark:bg-white/5 dark:hover:bg-white/10"
+            >
+              <svg class="h-3 w-3 shrink-0 text-on-surface-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>
+              <span class="truncate">{link.label}</span>
+            </a>
+            <!-- eslint-enable svelte/no-navigation-without-resolve -->
+          {/each}
+        </div>
       {/if}
       {#if linkPreviewItems.length}
         <div class="mt-4 grid gap-2">
@@ -588,20 +703,7 @@
           </div>
         {/if}
       </div>
-      <button
-        type="button"
-        onclick={() => void toggleEditMode()}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
-        title={mode === 'view' ? 'Edit note' : 'Done editing'}
-        aria-label={mode === 'view' ? 'Edit note' : 'Done editing'}
-      >
-        {#if mode === 'view'}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
-        {:else}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
-        {/if}
-      </button>
-      {#if mode === 'edit'}<label
+      {#if !showRendered}<label
         class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
         title="Add attachment"
         aria-label="Add attachment"
@@ -618,14 +720,14 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
       </label>
       <button
+        type="button"
         onclick={() => noteStore.toggleChecklist(note.id)}
         class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
         title={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
         aria-label={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-      </button>
-      {/if}
+      </button>{/if}
       <div class="relative">
         <button
           bind:this={shareButtonEl}

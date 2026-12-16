@@ -228,7 +228,33 @@ test.describe.serial('UnKeep browser vault', () => {
 
     await page.getByRole('button', { name: `Edit note: ${NOTE_TITLE}` }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
-    await editor.getByRole('button', { name: 'Edit note' }).click();
+    // Notes open in preview mode; clicking the body switches to editing.
+    await expect(editor.getByLabel('Note title')).toHaveCount(0);
+    await expect(editor.getByRole('heading', { name: NOTE_TITLE })).toBeVisible();
+    await expect(editor.getByLabel('Add attachment')).toHaveCount(0);
+    await expect(editor.getByRole('button', { name: 'Convert to checklist' })).toHaveCount(0);
+
+    // Drag-selecting preview text to copy it must not switch to editing.
+    const body = editor.getByText('Created through the public browser interface.', { exact: true });
+    const box = await body.boundingBox();
+    if (!box) throw new Error('preview body has no bounding box');
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).not.toBe('');
+    await expect(editor.getByLabel('Note content')).toHaveCount(0);
+
+    // Keyboard users reach editing through an explicit button.
+    const editTextButton = editor.getByRole('button', { name: 'Edit text', exact: true });
+    await editTextButton.focus();
+    await expect(editTextButton).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(editor.getByLabel('Note content')).toBeFocused();
+    await editor.getByRole('button', { name: 'Preview Markdown' }).click();
+
+    await body.click();
+    await expect(editor.getByLabel('Note content')).toBeFocused();
     await editor.getByLabel('Note title').fill(EDITED_TITLE);
     await editor.getByLabel('Note content').fill(EDITED_CONTENT);
     await editor.getByRole('button', { name: 'Close' }).click();
@@ -244,7 +270,7 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(page.getByText(EDITED_CONTENT, { exact: true })).toBeVisible();
   });
 
-  test('launches note links from cards and view-first expanded notes', async () => {
+  test('opens notes in preview, enters editing on title click, and launches note links from cards, the editor, and Markdown preview', async () => {
     await context.route('https://example.test/**', route => route.fulfill({
       contentType: 'text/html',
       body: '<title>External link target</title>',
@@ -268,6 +294,20 @@ test.describe.serial('UnKeep browser vault', () => {
     await editTarget.click({ position: { x: 8, y: 8 } });
     const editor = page.getByRole('dialog', { name: 'Edit note' });
     await expect(editor.getByLabel('Note content')).toHaveCount(0);
+    const previewLink = editor.getByRole('link', { name: LINK_NOTE_URL });
+    await expect(previewLink).toBeVisible();
+    const previewPopupPromise = page.waitForEvent('popup');
+    await previewLink.click();
+    const previewPopup = await previewPopupPromise;
+    await expect(previewPopup).toHaveURL(LINK_NOTE_URL);
+    await previewPopup.close();
+    // Following a link inside the preview must not switch the note to editing.
+    await expect(editor.getByLabel('Note content')).toHaveCount(0);
+
+    // Clicking the title switches to editing and focuses the title field.
+    await editor.getByRole('button', { name: LINK_NOTE_TITLE, exact: true }).click();
+    await expect(editor.getByLabel('Note title')).toBeFocused();
+    await expect(editor.getByLabel('Note content')).toHaveValue(LINK_NOTE_URL);
     const editorLink = editor.getByRole('link', { name: LINK_NOTE_URL });
     const editorPopupPromise = page.waitForEvent('popup');
     await editorLink.click();
@@ -275,10 +315,15 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(editorPopup).toHaveURL(LINK_NOTE_URL);
     await editorPopup.close();
 
-    await editor.getByRole('button', { name: 'Edit note' }).click();
+    await editor.getByRole('button', { name: 'Preview Markdown' }).click();
+    await expect(editor.getByLabel('Note content')).toHaveCount(0);
+    await expect(editor.getByRole('link', { name: LINK_NOTE_URL })).toBeVisible();
+    await editor.getByRole('button', { name: 'Back to editing' }).click();
     await expect(editor.getByLabel('Note content')).toHaveValue(LINK_NOTE_URL);
+
     await editor.getByRole('button', { name: 'Convert to checklist' }).click();
-    await editor.getByRole('button', { name: 'Done editing' }).click();
+    await expect(editor.getByRole('link', { name: LINK_NOTE_URL })).toBeVisible();
+    await editor.getByRole('button', { name: 'Preview checklist' }).click();
     await expect(editor.getByRole('link', { name: LINK_NOTE_URL })).toBeVisible();
     await editor.getByRole('button', { name: 'Close' }).click();
   });
@@ -290,7 +335,7 @@ test.describe.serial('UnKeep browser vault', () => {
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Edit note: Checklist editor snapshot', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
-    await editor.getByRole('button', { name: 'Edit note', exact: true }).click();
+    await editor.getByText('Original checklist item', { exact: true }).click();
     await editor.getByRole('button', { name: 'Convert to checklist' }).click();
     await editor.getByLabel('Checklist item', { exact: true }).fill('Changed checklist text');
     await editor.getByRole('button', { name: 'Convert to text' }).click();
@@ -313,7 +358,7 @@ test.describe.serial('UnKeep browser vault', () => {
 
       await page.getByRole('button', { name: `Edit note: ${title}`, exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Edit note' });
-      await editor.getByRole('button', { name: 'Edit note', exact: true }).click();
+      await editor.getByText('Original text before the second tab opened.', { exact: true }).click();
       const saved = page.waitForResponse(response => response.request().method() === 'PUT'
         && /\/api\/v1\/notes\//.test(response.url()) && response.ok());
       await editor.getByLabel('Note content').fill(valuableText);
@@ -357,7 +402,19 @@ test.describe.serial('UnKeep browser vault', () => {
     await page.getByRole('menuitem', { name: 'Trash' }).click();
     await expect(page.getByRole('heading', { name: 'Trash' })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Select note' })).toBeVisible();
-    const trashedCard = page.getByRole('button', { name: `View trashed note: ${EDITED_TITLE}` }).locator('..');
+    const trashedOpenButton = page.getByRole('button', { name: `View trashed note: ${EDITED_TITLE}` });
+    const trashedCard = trashedOpenButton.locator('..');
+    await trashedOpenButton.click({ position: { x: 8, y: 8 } });
+    const trashedDialog = page.getByRole('dialog', { name: 'View trashed note' });
+    await expect(trashedDialog).toBeVisible();
+    await expect(trashedDialog.getByRole('heading', { name: EDITED_TITLE })).toBeVisible();
+    await trashedDialog.getByRole('heading', { name: EDITED_TITLE }).click();
+    await trashedDialog.getByText(EDITED_CONTENT, { exact: true }).click();
+    await expect(trashedDialog.getByLabel('Note title')).toHaveCount(0);
+    await expect(trashedDialog.getByLabel('Note content')).toHaveCount(0);
+    await expect(trashedDialog.getByRole('button', { name: 'Preview Markdown' })).toHaveCount(0);
+    await trashedDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(trashedDialog).toBeHidden();
     await trashedCard.getByRole('button', { name: 'Restore note' }).click();
     await expect(page.getByText('Trash is empty')).toBeVisible();
 
@@ -393,7 +450,7 @@ test.describe.serial('UnKeep browser vault', () => {
   test('keeps an attached image visible after reload', async () => {
     await page.getByRole('button', { name: `Edit note: ${EDITED_TITLE}` }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
-    await editor.getByRole('button', { name: 'Edit note' }).click();
+    await editor.getByRole('button', { name: 'Back to editing' }).click();
     await editor.getByLabel('Add attachment').setInputFiles({
       name: IMAGE_NAME,
       mimeType: 'image/png',
@@ -689,7 +746,7 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(composerCardImg).toBeVisible();
     await expect.poll(() => composerCardImg.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
-    // 2. Open the note in view mode and paste a second screenshot directly into NoteEditor.
+    // 2. Open the note and paste a second screenshot directly into NoteEditor.
     await page.getByRole('button', { name: `Edit note: ${composerTitle}` }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
     await expect(editor).toBeVisible();

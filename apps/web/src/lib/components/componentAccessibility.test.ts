@@ -155,14 +155,25 @@ describe('component accessibility contracts', () => {
     expect(source).toContain('<label for="edit-note-labels"');
   });
 
-  it('opens notes in link-enabled view mode before explicit editing', () => {
+  it('opens notes edit-first with clickable links, Markdown preview toggle, and read-only Trash rendering', () => {
     const source = componentSource('NoteEditor');
 
-    expect(source).toContain("let mode = $state<'view' | 'edit'>('view')");
-    expect(source).toContain("mode = 'view'");
-    expect(source).toContain("aria-label={mode === 'view' ? 'Edit note' : 'Done editing'}");
+    expect(source).toContain('let previewing = $state(true);');
+    expect(source).toContain('let showRendered = $derived(readOnly || previewing);');
+    expect(source).toContain('previewing = true;');
+    expect(source).toContain('function handleRenderedBodyClick');
+    expect(source).toContain("enterEditMode('title')");
+    expect(source).toContain('previewing = false;');
+    expect(source).toContain('extractNoteLinks');
+    expect(source).toContain('aria-label="Note links"');
+    expect(source).toContain(
+      "aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}",
+    );
     expect(source).toContain('<LinkedText text={item.text} />');
-    expect(source).toContain('{#if mode === \'view\'}');
+    expect(source).toContain('{#if showRendered}');
+    expect(source).toMatch(/function handleRemoveCheckboxItem\([^)]*\)\s*\{\s*if \(readOnly\) return;/);
+    expect(source).toMatch(/function handleCheckboxKeydown\([^)]*\)\s*\{\s*if \(readOnly\) return;/);
+    expect(source).toMatch(/async function handleDelete\(\)\s*\{\s*if \(readOnly\) return;/);
   });
 
   it('offers recoverable Trash with Undo from the expanded editor', () => {
