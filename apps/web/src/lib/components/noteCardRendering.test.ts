@@ -17,7 +17,13 @@ function makeNote(overrides: Partial<Note> = {}): Note {
 }
 
 function stripMarkers(html: string): string {
-  return html.replace(/<!--[\s\S]*?-->/g, '');
+  // Repeat until stable so a removal can't splice together a new marker.
+  let previous: string;
+  do {
+    previous = html;
+    html = html.replace(/<!--[\s\S]*?-->/g, '');
+  } while (html !== previous);
+  return html;
 }
 
 function renderCard(overrides: Partial<Note> = {}): string {
