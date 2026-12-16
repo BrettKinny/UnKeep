@@ -88,7 +88,7 @@
       pendingOwnLabels = null;
       lastNoteHadChecklist = note.checkboxes !== undefined;
       showShareMenu = false;
-      previewing = false;
+      previewing = true;
       lastNoteId = note.id;
       return;
     }
@@ -130,7 +130,7 @@
   });
   let showColorPicker = $state(false);
   let showShareMenu = $state(false);
-  let previewing = $state(false);
+  let previewing = $state(true);
   let showRendered = $derived(readOnly || previewing);
   let deleting = $state(false);
   let markdownBlocks = $derived(parseMarkdown(content));
@@ -161,18 +161,39 @@
     return colorMap[note.color ?? 'default'] ?? colorMap['default'];
   }
 
+  async function focusEditorField(target: 'title' | 'content') {
+    await tick();
+    if (target === 'title') {
+      dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')?.focus();
+      return;
+    }
+    (
+      dialogEl?.querySelector<HTMLTextAreaElement>('#edit-note-content')
+      ?? dialogEl?.querySelector<HTMLInputElement>('.checklist-input')
+      ?? dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')
+    )?.focus();
+  }
+
+  async function enterEditMode(target: 'title' | 'content' = 'content') {
+    if (readOnly || !previewing) return;
+    previewing = false;
+    showColorPicker = false;
+    showShareMenu = false;
+    await focusEditorField(target);
+  }
+
   async function togglePreview() {
     if (readOnly) return;
     previewing = !previewing;
     showColorPicker = false;
     showShareMenu = false;
-    if (!previewing) {
-      await tick();
-      (
-        dialogEl?.querySelector<HTMLTextAreaElement>('#edit-note-content')
-        ?? dialogEl?.querySelector<HTMLInputElement>('#edit-note-title')
-      )?.focus();
-    }
+    if (!previewing) await focusEditorField('content');
+  }
+
+  function handleRenderedBodyClick(event: MouseEvent) {
+    if (readOnly) return;
+    if (event.target instanceof Element && event.target.closest('a')) return;
+    void enterEditMode('content');
   }
 
   function handleContentChange() {
@@ -427,7 +448,15 @@
     <div class="flex-1 overflow-y-auto p-4">
       {#if showRendered}
         <h2 class="mb-3 pr-12 text-lg font-semibold text-on-surface" class:text-on-surface-muted={!title}>
-          {title || 'Untitled'}
+          {#if readOnly}
+            {title || 'Untitled'}
+          {:else}
+            <button
+              type="button"
+              onclick={() => void enterEditMode('title')}
+              class="block w-full cursor-text text-left font-semibold text-inherit"
+            >{title || 'Untitled'}</button>
+          {/if}
         </h2>
       {:else}
         <label for="edit-note-title" class="sr-only">Note title</label>
@@ -470,6 +499,8 @@
         </div>
       {/if}
       {#if showRendered}
+        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+        <div class:cursor-text={!readOnly} onclick={handleRenderedBodyClick}>
         {#if note.checkboxes}
           <ul class="space-y-2 text-on-surface">
             {#each note.checkboxes as item}
@@ -519,6 +550,7 @@
             {/each}
           </div>
         {/if}
+        </div>
       {:else if note.checkboxes}
         <ul class="space-y-2">
           {#each note.checkboxes as item, i}

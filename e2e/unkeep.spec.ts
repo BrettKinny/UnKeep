@@ -228,6 +228,11 @@ test.describe.serial('UnKeep browser vault', () => {
 
     await page.getByRole('button', { name: `Edit note: ${NOTE_TITLE}` }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
+    // Notes open in preview mode; clicking the body switches to editing.
+    await expect(editor.getByLabel('Note title')).toHaveCount(0);
+    await expect(editor.getByRole('heading', { name: NOTE_TITLE })).toBeVisible();
+    await editor.getByText('Created through the public browser interface.', { exact: true }).click();
+    await expect(editor.getByLabel('Note content')).toBeFocused();
     await editor.getByLabel('Note title').fill(EDITED_TITLE);
     await editor.getByLabel('Note content').fill(EDITED_CONTENT);
     await editor.getByRole('button', { name: 'Close' }).click();
@@ -243,7 +248,7 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(page.getByText(EDITED_CONTENT, { exact: true })).toBeVisible();
   });
 
-  test('launches note links from cards, edit-first editor, and Markdown preview', async () => {
+  test('opens notes in preview, enters editing on title click, and launches note links from cards, the editor, and Markdown preview', async () => {
     await context.route('https://example.test/**', route => route.fulfill({
       contentType: 'text/html',
       body: '<title>External link target</title>',
@@ -266,6 +271,20 @@ test.describe.serial('UnKeep browser vault', () => {
 
     await editTarget.click({ position: { x: 8, y: 8 } });
     const editor = page.getByRole('dialog', { name: 'Edit note' });
+    await expect(editor.getByLabel('Note content')).toHaveCount(0);
+    const previewLink = editor.getByRole('link', { name: LINK_NOTE_URL });
+    await expect(previewLink).toBeVisible();
+    const previewPopupPromise = page.waitForEvent('popup');
+    await previewLink.click();
+    const previewPopup = await previewPopupPromise;
+    await expect(previewPopup).toHaveURL(LINK_NOTE_URL);
+    await previewPopup.close();
+    // Following a link inside the preview must not switch the note to editing.
+    await expect(editor.getByLabel('Note content')).toHaveCount(0);
+
+    // Clicking the title switches to editing and focuses the title field.
+    await editor.getByRole('button', { name: LINK_NOTE_TITLE, exact: true }).click();
+    await expect(editor.getByLabel('Note title')).toBeFocused();
     await expect(editor.getByLabel('Note content')).toHaveValue(LINK_NOTE_URL);
     const editorLink = editor.getByRole('link', { name: LINK_NOTE_URL });
     const editorPopupPromise = page.waitForEvent('popup');
@@ -294,6 +313,7 @@ test.describe.serial('UnKeep browser vault', () => {
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Edit note: Checklist editor snapshot', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
+    await editor.getByText('Original checklist item', { exact: true }).click();
     await editor.getByRole('button', { name: 'Convert to checklist' }).click();
     await editor.getByLabel('Checklist item', { exact: true }).fill('Changed checklist text');
     await editor.getByRole('button', { name: 'Convert to text' }).click();
@@ -316,6 +336,7 @@ test.describe.serial('UnKeep browser vault', () => {
 
       await page.getByRole('button', { name: `Edit note: ${title}`, exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Edit note' });
+      await editor.getByText('Original text before the second tab opened.', { exact: true }).click();
       const saved = page.waitForResponse(response => response.request().method() === 'PUT'
         && /\/api\/v1\/notes\//.test(response.url()) && response.ok());
       await editor.getByLabel('Note content').fill(valuableText);
@@ -365,6 +386,9 @@ test.describe.serial('UnKeep browser vault', () => {
     const trashedDialog = page.getByRole('dialog', { name: 'View trashed note' });
     await expect(trashedDialog).toBeVisible();
     await expect(trashedDialog.getByRole('heading', { name: EDITED_TITLE })).toBeVisible();
+    await trashedDialog.getByRole('heading', { name: EDITED_TITLE }).click();
+    await trashedDialog.getByText(EDITED_CONTENT, { exact: true }).click();
+    await expect(trashedDialog.getByLabel('Note title')).toHaveCount(0);
     await expect(trashedDialog.getByLabel('Note content')).toHaveCount(0);
     await expect(trashedDialog.getByRole('button', { name: 'Preview Markdown' })).toHaveCount(0);
     await trashedDialog.getByRole('button', { name: 'Close' }).click();

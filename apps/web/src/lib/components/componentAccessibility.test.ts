@@ -158,8 +158,11 @@ describe('component accessibility contracts', () => {
   it('opens notes edit-first with clickable links, Markdown preview toggle, and read-only Trash rendering', () => {
     const source = componentSource('NoteEditor');
 
-    expect(source).toContain('let previewing = $state(false);');
+    expect(source).toContain('let previewing = $state(true);');
     expect(source).toContain('let showRendered = $derived(readOnly || previewing);');
+    expect(source).toContain('previewing = true;');
+    expect(source).toContain('function handleRenderedBodyClick');
+    expect(source).toContain("enterEditMode('title')");
     expect(source).toContain('previewing = false;');
     expect(source).toContain('extractNoteLinks');
     expect(source).toContain('aria-label="Note links"');
