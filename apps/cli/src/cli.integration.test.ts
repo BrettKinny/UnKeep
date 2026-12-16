@@ -243,6 +243,128 @@ test('reads put content from stdin and sends failures only to stderr', async () 
   expect(result.stderr).toContain('Unknown command');
 });
 
+function unreadableInput(): CliInput {
+  return {
+    isTTY: false,
+    [Symbol.asyncIterator]() {
+      throw new Error('stdin must not be read');
+    },
+  };
+}
+
+async function noteJson(environment: Record<string, string>, id: string): Promise<Record<string, unknown>> {
+  const result = await invoke(['get', id, '--json'], environment);
+  expect(result.code).toBe(0);
+  return JSON.parse(result.stdout) as Record<string, unknown>;
+}
+
+test('treats empty or whitespace-only stdin as no content instead of blanking a note', async () => {
+  const context = await testContext();
+  let result = await invoke(['put', 'kept-note', '--content', 'precious content'], context.environment, { now: () => 310 });
+  expect(result.code).toBe(0);
+
+  for (const [index, piped] of ['', ' \n\t\n'].entries()) {
+    result = await invoke(['put', 'kept-note'], context.environment, { stdin: input(piped), now: () => 311 + index });
+    expect(result).toEqual({
+      code: 0,
+      stdout: 'kept-note\n',
+      stderr: 'stdin was empty; kept the existing note content\n',
+    });
+    expect((await noteJson(context.environment, 'kept-note')).content).toBe('precious content');
+  }
+
+  result = await invoke(['put', 'brand-new-note'], context.environment, { stdin: input(''), now: () => 313 });
+  expect(result.code).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(result.stderr).toContain('New notes require content');
+  result = await invoke(['put', 'brand-new-note'], context.environment, { stdin: input('\n'), now: () => 314 });
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain('New notes require content');
+  expect((await invoke(['get', 'brand-new-note'], context.environment)).stderr).toContain('Note not found');
+
+  result = await invoke(['put', 'kept-note'], context.environment, { stdin: input('piped update\n'), now: () => 315 });
+  expect(result).toEqual({ code: 0, stdout: 'kept-note\n', stderr: '' });
+  expect((await noteJson(context.environment, 'kept-note')).content).toBe('piped update\n');
+
+  result = await invoke(['put', 'kept-note', '--content', ''], context.environment, { now: () => 316 });
+  expect(result.code).toBe(0);
+  expect((await noteJson(context.environment, 'kept-note')).content).toBe('');
+});
+
+test('metadata-only updates of an existing note keep its content without reading stdin', async () => {
+  const context = await testContext();
+  let result = await invoke(['put', 'meta-note', '--content', 'body stays'], context.environment, { now: () => 320 });
+  expect(result.code).toBe(0);
+
+  const updates: Array<[string[], Record<string, unknown>]> = [
+    [['--pinned'], { pinned: true }],
+    [['--no-pinned'], { pinned: false }],
+    [['--pinned=true'], { pinned: true }],
+    [['--title', 'Renamed'], { title: 'Renamed' }],
+    [['--label', 'alpha,beta'], { labels: ['alpha', 'beta'] }],
+  ];
+  for (const [index, [flags, expected]] of updates.entries()) {
+    result = await invoke(['put', 'meta-note', ...flags, '--json'], context.environment, {
+      stdin: unreadableInput(),
+      now: () => 321 + index,
+    });
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ content: 'body stays', ...expected });
+  }
+  expect(await noteJson(context.environment, 'meta-note')).toMatchObject({
+    content: 'body stays',
+    title: 'Renamed',
+    labels: ['alpha', 'beta'],
+    pinned: true,
+  });
+
+  // A new note still takes piped content alongside metadata flags.
+  result = await invoke(['put', 'meta-new', '--title', 'From pipe', '--json'], context.environment, {
+    stdin: input('new body\n'),
+    now: () => 330,
+  });
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({ content: 'new body\n', title: 'From pipe' });
+});
+
+test('--stdin explicitly replaces content alongside metadata and refuses empty input', async () => {
+  const context = await testContext();
+  let result = await invoke(['put', 'explicit-note', '--content', 'original'], context.environment, { now: () => 340 });
+  expect(result.code).toBe(0);
+
+  result = await invoke(['put', 'explicit-note', '--stdin', '--pinned', '--json'], context.environment, {
+    stdin: input('replaced via stdin\n'),
+    now: () => 341,
+  });
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({ content: 'replaced via stdin\n', pinned: true });
+
+  for (const piped of ['', '  \n']) {
+    result = await invoke(['put', 'explicit-note', '--stdin', '--title', 'Ignored'], context.environment, {
+      stdin: input(piped),
+      now: () => 342,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('--stdin was given but stdin was empty');
+  }
+  const unchanged = await noteJson(context.environment, 'explicit-note');
+  expect(unchanged.content).toBe('replaced via stdin\n');
+  expect(unchanged.title).toBeUndefined();
+
+  result = await invoke(['put', 'explicit-note', '--stdin', '--content', 'both'], context.environment, {
+    stdin: unreadableInput(),
+  });
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain('not more than one');
+  result = await invoke(['put', 'explicit-note', 'positional', '--stdin'], context.environment, {
+    stdin: unreadableInput(),
+  });
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain('not more than one');
+});
+
 test('escapes terminal controls in interactive human output without changing JSON or piped output', async () => {
   const context = await testContext();
   const hostileTitle = 'status\u001b]52;c;Y2xpcGJvYXJk\u0007\u202Etxt.exe';

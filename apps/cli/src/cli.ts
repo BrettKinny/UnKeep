@@ -1188,6 +1188,21 @@ async function handleGet(context: CommandContext): Promise<void> {
   else context.stdout.write(`${terminalValue(context.stdout, note.content)}\n`);
 }
 
+/**
+ * Decides whether `put` reads content from stdin when none was given inline.
+ * `--stdin` always reads. Otherwise only a non-TTY stdin is read, and never
+ * for a metadata-only update (--title, --label, --pinned) of an existing note:
+ * agents often hold stdin open without writing to it, which would hang.
+ */
+function shouldReadPutStdin(context: CommandContext, noteExists: boolean): boolean {
+  if (context.arguments.stdin) return true;
+  if (context.stdin.isTTY === true) return false;
+  const changesMetadata = context.arguments.title !== undefined
+    || context.arguments.labels.length > 0
+    || context.arguments.pinned !== undefined;
+  return !(noteExists && changesMetadata);
+}
+
 async function handlePut(context: CommandContext): Promise<void> {
   const providedId = context.arguments.id ?? context.arguments.positionals[0];
   const id = providedId ?? globalThis.crypto.randomUUID();
@@ -1196,6 +1211,9 @@ async function handlePut(context: CommandContext): Promise<void> {
   const contentArguments = providedId && !context.arguments.id ? context.arguments.positionals.slice(1) : context.arguments.positionals;
   if (context.arguments.content !== undefined && contentArguments.length) {
     throw new Error('Specify note content with either --content or positional arguments, not both');
+  }
+  if (context.arguments.stdin && (context.arguments.content !== undefined || contentArguments.length)) {
+    throw new Error('Specify note content with either --stdin, --content, or positional arguments, not more than one');
   }
 
   const vault = await connectedVault(context);
@@ -1206,7 +1224,15 @@ async function handlePut(context: CommandContext): Promise<void> {
     throw new Error(`Note is in Trash; restore it before editing: ${id}`);
   }
   let content = context.arguments.content ?? (contentArguments.length ? contentArguments.join(' ') : undefined);
-  if (content === undefined && context.stdin.isTTY !== true) content = await readStdin(context.stdin);
+  if (content === undefined && shouldReadPutStdin(context, existing !== undefined)) {
+    const piped = await readStdin(context.stdin);
+    // Agents commonly run with an empty, non-TTY stdin (/dev/null). Treat empty
+    // or whitespace-only input as "no content" so it can never blank a note;
+    // `--content ''` remains the explicit way to clear one.
+    if (piped.trim()) content = piped;
+    else if (context.arguments.stdin) throw new Error('--stdin was given but stdin was empty; note not changed');
+    else if (existing) context.stderr.write('stdin was empty; kept the existing note content\n');
+  }
   if (content === undefined) {
     if (!existing) throw new Error('New notes require content as an argument, --content, or stdin');
     content = existing.content;

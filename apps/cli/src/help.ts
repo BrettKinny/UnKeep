@@ -59,9 +59,13 @@ Delete options:
 Put options:
   --id <id>              Note ID (alternative to the positional ID)
   --content <text>       Note body
+  --stdin                Read the note body from stdin (even with metadata flags)
   --title <title>        Note title
   --label <label>        Set labels (repeatable; comma-separated values accepted)
   --pinned[=true|false]
+  Without content, put reads piped stdin, except that --title, --label, or
+  --pinned on an existing note changes only that metadata. Empty or
+  whitespace-only stdin never replaces content; use --content '' to clear.
 
 Clipboard options:
   clip --list            List clips, newest first
