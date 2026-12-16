@@ -12,6 +12,7 @@ export type ShortcutAction =
   | 'help'
   | 'search'
   | 'new-note'
+  | 'new-list'
   | 'dismiss'
   | 'move-up'
   | 'move-down'
@@ -51,6 +52,7 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'help', keys: ['?'], display: ['?'], description: 'Show keyboard shortcuts', context: 'global' },
   { action: 'search', keys: ['/'], display: ['/'], description: 'Focus search', context: 'global' },
   { action: 'new-note', keys: ['n'], display: ['n'], description: 'Create a new note', context: 'global' },
+  { action: 'new-list', keys: ['l'], display: ['l'], description: 'Create a new list', context: 'global' },
   { action: 'dismiss', keys: ['Escape'], display: ['Esc'], description: 'Close dialog, editor, or clear selection', context: 'global' },
 
   { action: 'move-up', keys: ['ArrowUp'], display: ['↑'], description: 'Select the note above', context: 'grid' },

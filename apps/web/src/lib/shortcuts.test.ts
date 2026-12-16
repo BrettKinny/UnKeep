@@ -31,6 +31,16 @@ describe('shortcut definitions', () => {
   it('has no archive shortcut now that archive is gone', () => {
     expect(allKeys).not.toContain('a');
   });
+
+  it('lists a global new-list shortcut on l', () => {
+    const newList = SHORTCUTS.find(shortcut => shortcut.action === 'new-list');
+    expect(newList).toMatchObject({
+      keys: ['l'],
+      display: ['l'],
+      description: 'Create a new list',
+      context: 'global',
+    });
+  });
 });
 
 describe('matchShortcut', () => {
@@ -38,6 +48,7 @@ describe('matchShortcut', () => {
     expect(matchShortcut({ key: '?' })?.action).toBe('help');
     expect(matchShortcut({ key: '/' })?.action).toBe('search');
     expect(matchShortcut({ key: 'n' })?.action).toBe('new-note');
+    expect(matchShortcut({ key: 'l' })?.action).toBe('new-list');
   });
 
   it('ignores unbound keys', () => {
@@ -69,6 +80,7 @@ describe('matchShortcut', () => {
 
   it('suppresses everything but Escape while typing', () => {
     expect(matchShortcut({ key: 'n' }, { editingText: true })).toBeNull();
+    expect(matchShortcut({ key: 'l' }, { editingText: true })).toBeNull();
     expect(matchShortcut({ key: 'ArrowDown' }, { editingText: true })).toBeNull();
     expect(matchShortcut({ key: 'Backspace' }, { editingText: true, hasSelection: true })).toBeNull();
     expect(matchShortcut({ key: 'Escape' }, { editingText: true })?.action).toBe('dismiss');

@@ -598,6 +598,7 @@ test.describe.serial('UnKeep browser vault', () => {
     await page.keyboard.press('?');
     await expect(shortcutsDialog).toBeVisible();
     await expect(shortcutsDialog.getByText('Move the selected note to Trash')).toBeVisible();
+    await expect(shortcutsDialog.getByText('Create a new list')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(shortcutsDialog).toBeHidden();
     await page.getByRole('button', { name: 'Open UnKeep menu' }).click();
@@ -711,6 +712,62 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(page.getByText(first, { exact: true })).toBeVisible();
     await expect(page.getByText(second, { exact: true })).toBeVisible();
     await expect(page.getByLabel('Note content')).toBeFocused();
+  });
+
+  test('starts a checklist from the composer New list button', async () => {
+    await page.goto('/');
+    await expect(composerReady(page)).toBeVisible();
+    if (await page.getByLabel('Note content').isVisible()) {
+      await page.keyboard.press('Escape');
+    }
+    await expect(page.getByRole('button', { name: 'Create a new note' })).toBeVisible();
+    await page.getByRole('button', { name: 'New list', exact: true }).click();
+
+    const title = 'Composer checklist';
+    const first = 'First checklist item';
+    const second = 'Second checklist item';
+    const items = page.getByLabel('List item', { exact: true });
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toBeFocused();
+    await page.getByLabel('Note title').fill(title);
+    await items.first().fill(first);
+    await page.keyboard.press('Enter');
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.insertText(second);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByLabel('List item', { exact: true })).toHaveCount(0);
+
+    const card = page.getByRole('button', { name: `Edit note: ${title}`, exact: true }).locator('..');
+    await expect(card).toBeVisible();
+    await expect(card.locator('ul li')).toHaveCount(2);
+    await expect(card.locator('ul li').nth(0)).toContainText('☐');
+    await expect(card.locator('ul li').nth(0)).toContainText(first);
+    await expect(card.locator('ul li').nth(1)).toContainText('☐');
+    await expect(card.locator('ul li').nth(1)).toContainText(second);
+  });
+
+  test('starts a new list with the l keyboard shortcut', async () => {
+    await page.goto('/');
+    await expect(composerReady(page)).toBeVisible();
+    if (await page.getByLabel('Note content').isVisible()) {
+      await page.keyboard.press('Escape');
+    }
+    await expect(page.getByRole('button', { name: 'Create a new note' })).toBeVisible();
+    await page.keyboard.press('l');
+
+    const items = page.getByLabel('List item', { exact: true });
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toBeFocused();
+    const item = 'Shortcut checklist item';
+    await page.keyboard.insertText(item);
+    await page.keyboard.press('Control+Enter');
+    const card = page.getByRole('button', { name: `Edit note: ${item}`, exact: true }).locator('..');
+    await expect(card).toBeVisible();
+    await expect(card.locator('ul li')).toHaveCount(1);
+    await expect(card.locator('ul li').first()).toContainText(item);
+    await expect(page.getByLabel('Note content')).toBeFocused();
+    await expect(page.getByLabel('List item', { exact: true })).toHaveCount(0);
   });
 
   test('pastes clipboard screenshots in the composer, note editor, and main grid', async () => {

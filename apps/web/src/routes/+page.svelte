@@ -123,6 +123,7 @@
       case 'help': showShortcuts = true; break;
       case 'search': document.getElementById('note-search')?.focus(); break;
       case 'new-note': void openComposer(); break;
+      case 'new-list': void openListComposer(); break;
       case 'dismiss': dismiss(editingText); break;
       case 'move-up': moveSelection('up'); break;
       case 'move-down': moveSelection('down'); break;
@@ -141,6 +142,14 @@
       await tick();
     }
     noteInput?.focusInput();
+  }
+
+  async function openListComposer() {
+    if (contentView !== 'notes') {
+      showNotes();
+      await tick();
+    }
+    noteInput?.focusList();
   }
 
   function dismiss(editingText: boolean) {
