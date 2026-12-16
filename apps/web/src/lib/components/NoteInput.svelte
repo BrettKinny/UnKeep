@@ -286,11 +286,17 @@
         onfocusout={(e) => {
           // Stay open while focus moves between the draft's own fields and controls.
           if (e.relatedTarget instanceof Node && draftEl?.contains(e.relatedTarget)) return;
-          if (saving) return;
-          // An empty draft stays put: collapsing it on mousedown would shift the
-          // grid under the pointer and swallow the click that caused the blur.
-          if (!hasDraftBody() && !title.trim() && !pinned && color === 'default' && !pendingAttachments.length) return;
-          void handleClose();
+          const left = e.target;
+          void tick().then(() => {
+            // Switching between text and list, or removing a list item, unmounts the
+            // focused field; that is not the user leaving the draft.
+            if (left instanceof Node && !left.isConnected) return;
+            if (saving) return;
+            // An empty draft stays put: collapsing it on mousedown would shift the
+            // grid under the pointer and swallow the click that caused the blur.
+            if (!hasDraftBody() && !title.trim() && !pinned && color === 'default' && !pendingAttachments.length) return;
+            void handleClose();
+          });
         }}
       >
         {#if pendingAttachments.length}

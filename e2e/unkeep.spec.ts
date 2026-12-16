@@ -735,6 +735,12 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(items).toHaveCount(2);
     await expect(items.nth(1)).toBeFocused();
     await page.keyboard.insertText(second);
+    // Backspace in an empty item removes it and keeps the draft open.
+    await page.keyboard.press('Enter');
+    await expect(items).toHaveCount(3);
+    await page.keyboard.press('Backspace');
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(1)).toBeFocused();
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByLabel('List item', { exact: true })).toHaveCount(0);
 
@@ -745,6 +751,21 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(card.locator('ul li').nth(0)).toContainText(first);
     await expect(card.locator('ul li').nth(1)).toContainText('☐');
     await expect(card.locator('ul li').nth(1)).toContainText(second);
+
+    // Toggling a text draft into a list keeps the draft open, one item per non-blank line.
+    await page.getByRole('button', { name: 'Create a new note' }).click();
+    await page.getByLabel('Note content').fill('Pack charger\n\nBook taxi');
+    await page.getByRole('button', { name: 'Show checkboxes' }).click();
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toHaveValue('Pack charger');
+    await expect(items.nth(1)).toHaveValue('Book taxi');
+    await expect(items.first()).toBeFocused();
+    await page.getByRole('button', { name: 'Hide checkboxes' }).click();
+    await expect(page.getByLabel('Note content')).toHaveValue('Pack charger\nBook taxi');
+    await expect(page.getByLabel('Note content')).toBeFocused();
+    await page.getByLabel('Note content').fill('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Create a new note' })).toBeVisible();
   });
 
   test('starts a new list with the l keyboard shortcut', async () => {
