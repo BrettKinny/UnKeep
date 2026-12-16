@@ -44,6 +44,11 @@ describe('main page keyboard shortcuts', () => {
     expect(source).toContain("inTrash: contentView === 'trash'");
   });
 
+  it('wires the new-list shortcut to the composer list mode', () => {
+    expect(source).toContain("case 'new-list': void openListComposer(); break;");
+    expect(source).toContain('noteInput?.focusList();');
+  });
+
   it('never permanently deletes from the keyboard', () => {
     const shortcutHandlers = source.slice(
       source.indexOf('function runShortcut'),

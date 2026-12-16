@@ -517,17 +517,28 @@ export class NoteStore {
   createNote(
     content: string = '',
     title: string = '',
-    options: { pinned?: boolean; color?: NoteColor } = {},
+    options: {
+      pinned?: boolean;
+      color?: NoteColor;
+      checkboxes?: { text: string }[];
+    } = {},
   ): Note {
     const note: Note = {
       id: nanoid(),
       title,
-      content,
+      content: options.checkboxes ? '' : content,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       pinned: options.pinned ?? false,
       archived: false,
     };
+    if (options.checkboxes) {
+      note.checkboxes = options.checkboxes.map(item => ({
+        id: nanoid(),
+        text: item.text,
+        checked: false,
+      }));
+    }
     if (options.color && options.color !== 'default') note.color = options.color;
     this.notes.push(note);
     void this.persistNote(note, { expectAbsent: true });
@@ -538,7 +549,11 @@ export class NoteStore {
     content: string,
     title: string,
     files: readonly File[],
-    options: { pinned?: boolean; color?: NoteColor } = {},
+    options: {
+      pinned?: boolean;
+      color?: NoteColor;
+      checkboxes?: { text: string }[];
+    } = {},
   ): Promise<Note | null> {
     const target = this.captureMutationTarget();
     if (!target.adapter) return null;
@@ -546,17 +561,31 @@ export class NoteStore {
     const noteId = nanoid();
     const staged = await this.stageFilesForNote(noteId, files, 0, target);
     if (staged === null) return null;
-    if (!staged.length && !content.trim() && !title.trim()) return null;
+    if (
+      !staged.length
+      && !content.trim()
+      && !title.trim()
+      && !options.checkboxes?.length
+    ) return null;
 
     const note: Note = {
       id: noteId,
       title,
-      content,
+      content: options.checkboxes ? '' : content,
       createdAt: now,
       updatedAt: now,
       pinned: options.pinned ?? false,
       archived: false,
       ...(staged.length ? { images: staged.map(value => value.attachment) } : {}),
+      ...(options.checkboxes
+        ? {
+          checkboxes: options.checkboxes.map(item => ({
+            id: nanoid(),
+            text: item.text,
+            checked: false,
+          })),
+        }
+        : {}),
     };
     if (options.color && options.color !== 'default') note.color = options.color;
 

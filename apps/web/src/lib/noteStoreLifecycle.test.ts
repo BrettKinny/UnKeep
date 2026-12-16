@@ -54,11 +54,24 @@ let NoteStore: new (readVaultResources?: () => TestVaultResources) => {
     content: string;
     attachments?: Array<{ name: string; mimeType: string; size: number; bytes: Uint8Array<ArrayBuffer> }>;
   }, options?: { idempotencyKey?: string; createdAt?: number }): Promise<Note>;
+  createNote(
+    content?: string,
+    title?: string,
+    options?: {
+      pinned?: boolean;
+      color?: Note['color'];
+      checkboxes?: { text: string }[];
+    },
+  ): Note;
   createNoteWithAttachments(
     content: string,
     title: string,
     files: readonly File[],
-    options?: { pinned?: boolean; color?: Note['color'] },
+    options?: {
+      pinned?: boolean;
+      color?: Note['color'];
+      checkboxes?: { text: string }[];
+    },
   ): Promise<Note | null>;
   updateNote(id: string, updates: Partial<Omit<Note, 'id' | 'createdAt'>>): void;
   togglePin(id: string): void;
@@ -3440,6 +3453,83 @@ describe('NoteStore vault lifecycle', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('creates a checklist note from checkboxes with empty content', async () => {
+    const res = resources('create-checklist-note');
+    const adapter = new TestAdapter();
+    const store = new NoteStore(() => res);
+    await store.initWithAdapter(adapter, {});
+
+    const created = store.createNote('ignored body', 'Groceries', {
+      pinned: true,
+      checkboxes: [{ text: 'Milk' }, { text: 'Bread' }],
+    });
+
+    expect(created.title).toBe('Groceries');
+    expect(created.content).toBe('');
+    expect(created.pinned).toBe(true);
+    expect(created.checkboxes).toEqual([
+      { id: expect.any(String), text: 'Milk', checked: false },
+      { id: expect.any(String), text: 'Bread', checked: false },
+    ]);
+    expect(created.checkboxes?.[0]?.id).not.toBe(created.checkboxes?.[1]?.id);
+    await vi.waitFor(async () => {
+      const saved = await adapter.getNote(created.id);
+      expect(saved.content).toBe('');
+      expect(saved.checkboxes).toEqual(created.checkboxes);
+    });
+  });
+
+  it('keeps text content when createNote receives no checklist option', () => {
+    const res = resources('create-text-note');
+    const store = new NoteStore(() => res);
+
+    const created = store.createNote('Body text', 'Title');
+
+    expect(created.content).toBe('Body text');
+    expect(created.checkboxes).toBeUndefined();
+  });
+
+  it('creates an empty checklist for a title-only list draft', () => {
+    const res = resources('create-empty-list');
+    const store = new NoteStore(() => res);
+
+    const created = store.createNote('', 'Groceries', { checkboxes: [] });
+
+    expect(created.content).toBe('');
+    expect(created.checkboxes).toEqual([]);
+  });
+
+  it('creates a checklist note with attachments and counts checkboxes as draft content', async () => {
+    const res = resources('create-checklist-attachments');
+    const adapter = new TestAdapter();
+    const store = new NoteStore(() => res);
+    await store.initWithAdapter(adapter, {});
+
+    const file = new File([new Uint8Array([1, 2])], 'list.png', { type: 'image/png' });
+    const created = await store.createNoteWithAttachments('ignored body', 'Packed', [file], {
+      checkboxes: [{ text: 'Passport' }],
+    });
+
+    expect(created).not.toBeNull();
+    expect(created?.content).toBe('');
+    expect(created?.checkboxes).toEqual([
+      { id: expect.any(String), text: 'Passport', checked: false },
+    ]);
+    expect(created?.images).toHaveLength(1);
+
+    const noAttachment = await store.createNoteWithAttachments('', '', [], {
+      checkboxes: [{ text: 'Call mom' }],
+    });
+    expect(noAttachment).not.toBeNull();
+    expect(noAttachment?.checkboxes).toEqual([
+      { id: expect.any(String), text: 'Call mom', checked: false },
+    ]);
+    expect(noAttachment?.content).toBe('');
+
+    const empty = await store.createNoteWithAttachments('', '', [], {});
+    expect(empty).toBeNull();
   });
 
   it('creates a note with multiple pasted attachments atomically and hydrates their local URLs', async () => {

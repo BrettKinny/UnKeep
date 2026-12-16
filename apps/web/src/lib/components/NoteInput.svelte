@@ -16,6 +16,11 @@
     previewUrl: string;
   }
 
+  interface DraftChecklistItem {
+    id: string;
+    text: string;
+  }
+
   let expanded = $state(false);
   let content = $state('');
   let title = $state('');
@@ -24,6 +29,8 @@
   let pendingAttachments = $state<PendingAttachment[]>([]);
   let saving = $state(false);
   let showColorPicker = $state(false);
+  let listMode = $state(false);
+  let checklistItems = $state<DraftChecklistItem[]>([]);
   let draftEl: HTMLDivElement | undefined = $state();
   let inputEl: HTMLTextAreaElement | undefined = $state();
 
@@ -34,13 +41,73 @@
 
   onDestroy(clearPendingAttachments);
 
+  function createChecklistItem(text = ''): DraftChecklistItem {
+    return { id: crypto.randomUUID(), text };
+  }
+
+  function setListMode(next: boolean) {
+    if (next === listMode) return;
+    if (next) {
+      const lines = content.split('\n').filter(line => line.trim());
+      checklistItems = (lines.length ? lines : ['']).map(line => createChecklistItem(line));
+      content = '';
+    } else {
+      content = checklistItems.map(item => item.text).join('\n');
+      checklistItems = [];
+    }
+    listMode = next;
+  }
+
+  function resetDraft() {
+    content = '';
+    title = '';
+    pinned = false;
+    color = 'default';
+    showColorPicker = false;
+    listMode = false;
+    checklistItems = [];
+  }
+
+  async function focusListItem(index: number) {
+    await tick();
+    const inputs = draftEl?.querySelectorAll<HTMLInputElement>('[data-list-item-input]');
+    if (!inputs?.length) return;
+    const target = Math.max(0, Math.min(index, inputs.length - 1));
+    inputs[target]?.focus();
+  }
+
+  async function focusContentInput() {
+    await tick();
+    inputEl?.focus();
+  }
+
+  function focusActiveInput() {
+    if (listMode) void focusListItem(0);
+    else void focusContentInput();
+  }
+
   /** Expand the composer and put the cursor in it (also used by the `n` shortcut). */
   export async function focusInput() {
+    if (listMode) setListMode(false);
     expanded = true;
     // Focus once the textarea mounts, before input events can reach the
     // title field; a timer could fire mid-typing and steal the text.
-    await tick();
-    inputEl?.focus();
+    await focusContentInput();
+  }
+
+  /** Expand the composer as a checklist (also used by the `l` shortcut). */
+  export async function focusList() {
+    expanded = true;
+    setListMode(true);
+    if (!checklistItems.length) checklistItems = [createChecklistItem()];
+    await focusListItem(0);
+  }
+
+  function toggleListMode() {
+    const next = !listMode;
+    setListMode(next);
+    if (next) void focusListItem(0);
+    else void focusContentInput();
   }
 
   function addPendingImages(files: readonly File[]) {
@@ -72,7 +139,7 @@
     const target = pendingAttachments.find(item => item.id === id);
     if (!target) return;
     // Keep focus inside the draft before removing a keyboard-activated button.
-    inputEl?.focus();
+    focusActiveInput();
     URL.revokeObjectURL(target.previewUrl);
     pendingAttachments = pendingAttachments.filter(item => item.id !== id);
   }
@@ -87,27 +154,41 @@
     addPendingImages(images);
   }
 
+  function hasDraftBody(): boolean {
+    return listMode
+      ? checklistItems.some(item => item.text.trim().length > 0)
+      : content.trim().length > 0;
+  }
+
+  function draftChecklistItems(): { text: string }[] {
+    return checklistItems
+      .map(item => item.text.trim())
+      .filter(text => text.length > 0)
+      .map(text => ({ text }));
+  }
+
   /** Create the note (when non-empty) and reset the draft; returns whether one was saved. */
   async function commitDraft(): Promise<boolean> {
     if (saving) return false;
-    const trimmedContent = content.trim();
+    const trimmedContent = listMode ? '' : content.trim();
     const trimmedTitle = title.trim();
+    const checkboxes = listMode ? draftChecklistItems() : [];
     const files = pendingAttachments.map(item => item.file);
-    const hasDraft = Boolean(trimmedContent || trimmedTitle || files.length);
+    const hasDraft = Boolean(trimmedContent || trimmedTitle || checkboxes.length || files.length);
     if (!hasDraft) {
-      pinned = false;
-      color = 'default';
-      showColorPicker = false;
+      resetDraft();
       return false;
     }
+    const options = {
+      pinned,
+      color,
+      // A list draft stays a checklist even with only a title, like Keep.
+      ...(listMode ? { checkboxes } : {}),
+    };
     if (!files.length) {
       // createNote writes the local working copy straight away (no debounce).
-      noteStore.createNote(trimmedContent, trimmedTitle, { pinned, color });
-      content = '';
-      title = '';
-      pinned = false;
-      color = 'default';
-      showColorPicker = false;
+      noteStore.createNote(trimmedContent, trimmedTitle, options);
+      resetDraft();
       return true;
     }
     saving = true;
@@ -116,15 +197,11 @@
         trimmedContent,
         trimmedTitle,
         files,
-        { pinned, color },
+        options,
       );
       if (!created) return false;
-      content = '';
-      title = '';
       clearPendingAttachments();
-      pinned = false;
-      color = 'default';
-      showColorPicker = false;
+      resetDraft();
       return true;
     } finally {
       saving = false;
@@ -133,27 +210,66 @@
 
   async function handleClose() {
     if (saving) return;
-    const hadDraft = Boolean(content.trim() || title.trim() || pendingAttachments.length);
+    const hadDraft = Boolean(hasDraftBody() || title.trim() || pendingAttachments.length);
     const saved = await commitDraft();
     if (!hadDraft || saved) expanded = false;
   }
 
-  function handleKeydown(e: KeyboardEvent) {
+  function insertChecklistItemAfter(index: number) {
+    const nextItem = createChecklistItem();
+    checklistItems = [
+      ...checklistItems.slice(0, index + 1),
+      nextItem,
+      ...checklistItems.slice(index + 1),
+    ];
+    void focusListItem(index + 1);
+  }
+
+  function removeChecklistItemAt(index: number) {
+    if (checklistItems.length <= 1) return;
+    checklistItems = checklistItems.filter((_, itemIndex) => itemIndex !== index);
+    void focusListItem(Math.max(0, index - 1));
+  }
+
+  function handleKeydown(e: KeyboardEvent, itemIndex?: number) {
     if (e.key === 'Escape' && showColorPicker) {
       showColorPicker = false;
-      inputEl?.focus();
+      focusActiveInput();
       return;
     }
     if (isSaveChord(e)) {
       // Save and stay ready for the next paste: the composer stays open, empty and focused.
       e.preventDefault();
+      const wasList = listMode;
       void commitDraft().then((saved) => {
-        if (saved) inputEl?.focus();
+        if (!saved) return;
+        // Stay in the mode the user was typing in, ready for the next one.
+        if (wasList) void focusList();
+        else void focusContentInput();
       });
       return;
     }
+    if (itemIndex !== undefined && !e.isComposing) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        insertChecklistItemAfter(itemIndex);
+        return;
+      }
+      if (
+        e.key === 'Backspace'
+        && checklistItems.length > 1
+        && checklistItems[itemIndex]?.text === ''
+      ) {
+        e.preventDefault();
+        removeChecklistItemAt(itemIndex);
+        return;
+      }
+    }
     if (e.key === 'Escape') {
-      void handleClose().then(() => inputEl?.blur());
+      void handleClose().then(() => {
+        if (listMode) draftEl?.querySelector<HTMLInputElement>('[data-list-item-input]')?.blur();
+        else inputEl?.blur();
+      });
     }
   }
 </script>
@@ -170,11 +286,17 @@
         onfocusout={(e) => {
           // Stay open while focus moves between the draft's own fields and controls.
           if (e.relatedTarget instanceof Node && draftEl?.contains(e.relatedTarget)) return;
-          if (saving) return;
-          // An empty draft stays put: collapsing it on mousedown would shift the
-          // grid under the pointer and swallow the click that caused the blur.
-          if (!content.trim() && !title.trim() && !pinned && color === 'default' && !pendingAttachments.length) return;
-          void handleClose();
+          const left = e.target;
+          void tick().then(() => {
+            // Switching between text and list, or removing a list item, unmounts the
+            // focused field; that is not the user leaving the draft.
+            if (left instanceof Node && !left.isConnected) return;
+            if (saving) return;
+            // An empty draft stays put: collapsing it on mousedown would shift the
+            // grid under the pointer and swallow the click that caused the blur.
+            if (!hasDraftBody() && !title.trim() && !pinned && color === 'default' && !pendingAttachments.length) return;
+            void handleClose();
+          });
         }}
       >
         {#if pendingAttachments.length}
@@ -210,16 +332,41 @@
           onkeydown={handleKeydown}
           class="w-full px-4 pt-3 bg-transparent text-on-surface font-medium placeholder:text-on-surface-muted outline-none rounded-t-lg"
         />
-        <label for="new-note-content" class="sr-only">Note content</label>
-        <textarea
-          id="new-note-content"
-          bind:this={inputEl}
-          bind:value={content}
-          onkeydown={handleKeydown}
-          placeholder="Take a note..."
-          rows="3"
-          class="w-full p-4 pb-1 bg-transparent text-on-surface placeholder:text-on-surface-muted resize-none outline-none rounded-t-lg"
-        ></textarea>
+        {#if listMode}
+          <div class="space-y-1 px-4 pb-1 pt-1">
+            {#each checklistItems as item, index (item.id)}
+              <div class="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  disabled
+                  aria-hidden="true"
+                  tabindex="-1"
+                  class="h-4 w-4 shrink-0 rounded"
+                />
+                <input
+                  type="text"
+                  aria-label="List item"
+                  placeholder="List item"
+                  bind:value={item.text}
+                  data-list-item-input
+                  onkeydown={(e) => handleKeydown(e, index)}
+                  class="flex-1 bg-transparent text-on-surface placeholder:text-on-surface-muted outline-none"
+                />
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <label for="new-note-content" class="sr-only">Note content</label>
+          <textarea
+            id="new-note-content"
+            bind:this={inputEl}
+            bind:value={content}
+            onkeydown={handleKeydown}
+            placeholder="Take a note..."
+            rows="3"
+            class="w-full p-4 pb-1 bg-transparent text-on-surface placeholder:text-on-surface-muted resize-none outline-none rounded-t-lg"
+          ></textarea>
+        {/if}
         <div class="flex items-center gap-1 px-2 pb-2">
           <button
             type="button"
@@ -231,6 +378,17 @@
             aria-pressed={pinned}
           >
             <PinIcon filled={pinned} />
+          </button>
+          <button
+            type="button"
+            onmousedown={(e) => e.preventDefault()}
+            onclick={toggleListMode}
+            class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
+            title={listMode ? 'Hide checkboxes' : 'Show checkboxes'}
+            aria-label={listMode ? 'Hide checkboxes' : 'Show checkboxes'}
+            aria-pressed={listMode}
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
           </button>
           <button
             type="button"
@@ -262,20 +420,32 @@
           >
             <ColorPicker
               selected={color}
-              onSelect={(next) => { color = next; showColorPicker = false; inputEl?.focus(); }}
+              onSelect={(next) => { color = next; showColorPicker = false; focusActiveInput(); }}
             />
           </div>
         {/if}
       </div>
     {:else}
-      <button
-        type="button"
-        aria-label="Create a new note"
-        onclick={focusInput}
-        class="w-full cursor-text rounded-lg p-4 text-left text-on-surface-muted"
-      >
-        Take a note...
-      </button>
+      <div class="flex items-center">
+        <button
+          type="button"
+          aria-label="Create a new note"
+          onclick={focusInput}
+          class="flex-1 cursor-text rounded-l-lg p-4 text-left text-on-surface-muted"
+        >
+          Take a note...
+        </button>
+        <button
+          type="button"
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => void focusList()}
+          class="m-2 rounded-full p-2 text-on-surface-muted transition-colors hover:bg-black/10 hover:text-on-surface dark:hover:bg-white/10"
+          title="New list"
+          aria-label="New list"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        </button>
+      </div>
     {/if}
   </div>
 </div>

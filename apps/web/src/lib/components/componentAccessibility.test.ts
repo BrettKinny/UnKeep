@@ -95,6 +95,10 @@ describe('component accessibility contracts', () => {
     expect(source).toContain('id="new-note-title"');
     expect(source).toContain('<label for="new-note-content"');
     expect(source).toContain('id="new-note-content"');
+    expect(source).toContain('aria-label="New list"');
+    expect(source).toContain('title="New list"');
+    expect(source).toContain('aria-label="List item"');
+    expect(source).toContain("listMode ? 'Hide checkboxes' : 'Show checkboxes'");
   });
 
   it('focuses the import dialog and lets Escape close it', () => {
