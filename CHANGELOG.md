@@ -8,6 +8,23 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `unkeep put <id>` no longer replaces a note's content with an empty string
+  when run from a non-interactive shell whose stdin is empty (such as an agent
+  with `/dev/null` stdin). Empty or whitespace-only stdin now counts as no
+  content: an existing note keeps its content, and a new note fails with the
+  "New notes require content" error. `--content ''` still clears a note.
+- Metadata-only updates (`--title`, `--label`, `--pinned`, `--no-pinned`) of an
+  existing note no longer read stdin, so they cannot hang on a stdin that is
+  held open.
+
+### Added
+
+- `unkeep put --stdin` reads the note body from stdin explicitly, for piping new
+  content into an existing note while also changing its metadata. Empty stdin
+  with `--stdin` is an error and leaves the note unchanged.
+
 ## [0.2.6] - 2026-12-12
 
 The first release since `0.2.4` to be published. It includes everything listed

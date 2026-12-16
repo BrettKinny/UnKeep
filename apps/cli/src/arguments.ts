@@ -17,6 +17,7 @@ export interface ParsedArguments extends ConfigFlags {
   id?: string;
   title?: string;
   content?: string;
+  stdin: boolean;
   listClips: boolean;
   force: boolean;
   trash: boolean;
@@ -43,6 +44,7 @@ export function parseArguments(arguments_: readonly string[]): ParsedArguments {
     json: false,
     help: false,
     version: false,
+    stdin: false,
     listClips: false,
     force: false,
     trash: false,
@@ -92,6 +94,7 @@ export function parseArguments(arguments_: readonly string[]): ParsedArguments {
       case '--id': result.id = takeValue(); break;
       case '--title': result.title = takeValue(); break;
       case '--content': result.content = takeValue(); break;
+      case '--stdin': result.stdin = booleanValue(option, inlineValue); break;
       case '--list': result.listClips = booleanValue(option, inlineValue); break;
       case '--force': result.force = booleanValue(option, inlineValue); break;
       case '--trash': result.trash = booleanValue(option, inlineValue); break;
