@@ -8,8 +8,35 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-16
+
+### Added
+
+- Start a checklist straight from the new-note composer: a **New list** button
+  on the collapsed composer, a **Show / Hide checkboxes** toggle in the draft,
+  Enter for the next item and Backspace to remove an empty one, and the `l`
+  keyboard shortcut. A list draft with only a title saves as an empty checklist.
+- Notes open in a rendered preview (Markdown or checklist) and switch to editing
+  when you click the title or body. Links in the preview open without entering
+  editing, and links in the editor show as clickable chips.
+- Note cards render safe Markdown, with links that open without opening the
+  note.
+- `unkeep put --stdin` reads the note body from stdin explicitly, for piping new
+  content into an existing note while also changing its metadata. Empty stdin
+  with `--stdin` is an error and leaves the note unchanged.
+
+### Changed
+
+- The preview/edit toggle moved to the top right of the note dialog. Add
+  attachment and Convert to text/checklist show only while editing.
+- Checklist checkboxes look the same on cards, in the editor preview, and in the
+  Quick Send preview, and screen readers announce them as checked or not
+  checked.
+
 ### Fixed
 
+- Notes in Trash are strictly read-only: they open in the rendered view, and
+  edits, checklist changes and deletes from the editor are refused.
 - `unkeep put <id>` no longer replaces a note's content with an empty string
   when run from a non-interactive shell whose stdin is empty (such as an agent
   with `/dev/null` stdin). Empty or whitespace-only stdin now counts as no
@@ -19,11 +46,11 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
   existing note no longer read stdin, so they cannot hang on a stdin that is
   held open.
 
-### Added
+### Security
 
-- `unkeep put --stdin` reads the note body from stdin explicitly, for piping new
-  content into an existing note while also changing its metadata. Empty stdin
-  with `--stdin` is an error and leaves the note unchanged.
+- Pinned `minimatch` to `11.0.13` for GHSA-c859-jr93-m5j4. It reaches the repo
+  only through ESLint as a development dependency, not the PWA, relay or
+  container image.
 
 ## [0.2.6] - 2026-12-12
 
@@ -379,7 +406,8 @@ collaboration.
 
 - Initial client-side encryption and input-hardening work.
 
-[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/BrettKinny/UnKeep/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.6
 [0.2.5]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/BrettKinny/UnKeep/compare/v0.2.3...v0.2.4
