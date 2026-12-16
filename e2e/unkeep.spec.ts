@@ -766,8 +766,20 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(card).toBeVisible();
     await expect(card.locator('ul li')).toHaveCount(1);
     await expect(card.locator('ul li').first()).toContainText(item);
-    await expect(page.getByLabel('Note content')).toBeFocused();
+    // Ctrl+Enter keeps the composer in list mode, ready for the next list.
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toBeFocused();
+    await expect(items.first()).toHaveValue('');
+
+    // A list draft with only a title still saves as a checklist.
+    const listTitle = 'Title-only list';
+    await page.getByLabel('Note title').fill(listTitle);
+    await page.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByLabel('List item', { exact: true })).toHaveCount(0);
+    // The card is short enough that its action row covers the centre; click the title.
+    await page.getByRole('button', { name: `Edit note: ${listTitle}`, exact: true }).click({ position: { x: 24, y: 16 } });
+    await expect(page.getByRole('button', { name: 'Edit checklist' })).toHaveCount(1);
+    await page.keyboard.press('Escape');
   });
 
   test('pastes clipboard screenshots in the composer, note editor, and main grid', async () => {

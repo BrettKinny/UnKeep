@@ -526,13 +526,13 @@ export class NoteStore {
     const note: Note = {
       id: nanoid(),
       title,
-      content: options.checkboxes?.length ? '' : content,
+      content: options.checkboxes ? '' : content,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       pinned: options.pinned ?? false,
       archived: false,
     };
-    if (options.checkboxes?.length) {
+    if (options.checkboxes) {
       note.checkboxes = options.checkboxes.map(item => ({
         id: nanoid(),
         text: item.text,
@@ -571,13 +571,13 @@ export class NoteStore {
     const note: Note = {
       id: noteId,
       title,
-      content: options.checkboxes?.length ? '' : content,
+      content: options.checkboxes ? '' : content,
       createdAt: now,
       updatedAt: now,
       pinned: options.pinned ?? false,
       archived: false,
       ...(staged.length ? { images: staged.map(value => value.attachment) } : {}),
-      ...(options.checkboxes?.length
+      ...(options.checkboxes
         ? {
           checkboxes: options.checkboxes.map(item => ({
             id: nanoid(),

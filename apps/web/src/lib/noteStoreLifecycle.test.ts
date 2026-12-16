@@ -3481,14 +3481,24 @@ describe('NoteStore vault lifecycle', () => {
     });
   });
 
-  it('keeps text content when createNote receives no checklist items', () => {
+  it('keeps text content when createNote receives no checklist option', () => {
     const res = resources('create-text-note');
     const store = new NoteStore(() => res);
 
-    const created = store.createNote('Body text', 'Title', { checkboxes: [] });
+    const created = store.createNote('Body text', 'Title');
 
     expect(created.content).toBe('Body text');
     expect(created.checkboxes).toBeUndefined();
+  });
+
+  it('creates an empty checklist for a title-only list draft', () => {
+    const res = resources('create-empty-list');
+    const store = new NoteStore(() => res);
+
+    const created = store.createNote('', 'Groceries', { checkboxes: [] });
+
+    expect(created.content).toBe('');
+    expect(created.checkboxes).toEqual([]);
   });
 
   it('creates a checklist note with attachments and counts checkboxes as draft content', async () => {

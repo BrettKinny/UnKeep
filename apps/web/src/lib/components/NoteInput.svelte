@@ -48,8 +48,8 @@
   function setListMode(next: boolean) {
     if (next === listMode) return;
     if (next) {
-      const lines = content ? content.split('\n') : [''];
-      checklistItems = lines.map(line => createChecklistItem(line));
+      const lines = content.split('\n').filter(line => line.trim());
+      checklistItems = (lines.length ? lines : ['']).map(line => createChecklistItem(line));
       content = '';
     } else {
       content = checklistItems.map(item => item.text).join('\n');
@@ -182,7 +182,8 @@
     const options = {
       pinned,
       color,
-      ...(checkboxes.length ? { checkboxes } : {}),
+      // A list draft stays a checklist even with only a title, like Keep.
+      ...(listMode ? { checkboxes } : {}),
     };
     if (!files.length) {
       // createNote writes the local working copy straight away (no debounce).
@@ -239,8 +240,12 @@
     if (isSaveChord(e)) {
       // Save and stay ready for the next paste: the composer stays open, empty and focused.
       e.preventDefault();
+      const wasList = listMode;
       void commitDraft().then((saved) => {
-        if (saved) void focusContentInput();
+        if (!saved) return;
+        // Stay in the mode the user was typing in, ready for the next one.
+        if (wasList) void focusList();
+        else void focusContentInput();
       });
       return;
     }
@@ -328,7 +333,8 @@
                 <input
                   type="checkbox"
                   disabled
-                  aria-label="Done"
+                  aria-hidden="true"
+                  tabindex="-1"
                   class="h-4 w-4 shrink-0 rounded"
                 />
                 <input
