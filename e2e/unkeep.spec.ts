@@ -747,9 +747,9 @@ test.describe.serial('UnKeep browser vault', () => {
     const card = page.getByRole('button', { name: `Edit note: ${title}`, exact: true }).locator('..');
     await expect(card).toBeVisible();
     await expect(card.locator('ul li')).toHaveCount(2);
-    await expect(card.locator('ul li').nth(0)).toContainText('☐');
+    await expect(card.locator('ul li').nth(0).getByRole('img', { name: 'Not checked' })).toBeVisible();
     await expect(card.locator('ul li').nth(0)).toContainText(first);
-    await expect(card.locator('ul li').nth(1)).toContainText('☐');
+    await expect(card.locator('ul li').nth(1).getByRole('img', { name: 'Not checked' })).toBeVisible();
     await expect(card.locator('ul li').nth(1)).toContainText(second);
 
     // Toggling a text draft into a list keeps the draft open, one item per non-blank line.
