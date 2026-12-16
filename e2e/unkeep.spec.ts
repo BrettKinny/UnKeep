@@ -231,7 +231,29 @@ test.describe.serial('UnKeep browser vault', () => {
     // Notes open in preview mode; clicking the body switches to editing.
     await expect(editor.getByLabel('Note title')).toHaveCount(0);
     await expect(editor.getByRole('heading', { name: NOTE_TITLE })).toBeVisible();
-    await editor.getByText('Created through the public browser interface.', { exact: true }).click();
+    await expect(editor.getByLabel('Add attachment')).toHaveCount(0);
+    await expect(editor.getByRole('button', { name: 'Convert to checklist' })).toHaveCount(0);
+
+    // Drag-selecting preview text to copy it must not switch to editing.
+    const body = editor.getByText('Created through the public browser interface.', { exact: true });
+    const box = await body.boundingBox();
+    if (!box) throw new Error('preview body has no bounding box');
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).not.toBe('');
+    await expect(editor.getByLabel('Note content')).toHaveCount(0);
+
+    // Keyboard users reach editing through an explicit button.
+    const editTextButton = editor.getByRole('button', { name: 'Edit text', exact: true });
+    await editTextButton.focus();
+    await expect(editTextButton).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(editor.getByLabel('Note content')).toBeFocused();
+    await editor.getByRole('button', { name: 'Preview Markdown' }).click();
+
+    await body.click();
     await expect(editor.getByLabel('Note content')).toBeFocused();
     await editor.getByLabel('Note title').fill(EDITED_TITLE);
     await editor.getByLabel('Note content').fill(EDITED_CONTENT);
@@ -428,6 +450,7 @@ test.describe.serial('UnKeep browser vault', () => {
   test('keeps an attached image visible after reload', async () => {
     await page.getByRole('button', { name: `Edit note: ${EDITED_TITLE}` }).click();
     const editor = page.getByRole('dialog', { name: 'Edit note' });
+    await editor.getByRole('button', { name: 'Back to editing' }).click();
     await editor.getByLabel('Add attachment').setInputFiles({
       name: IMAGE_NAME,
       mimeType: 'image/png',

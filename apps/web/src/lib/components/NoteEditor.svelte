@@ -190,9 +190,27 @@
     if (!previewing) await focusEditorField('content');
   }
 
+  // Where the last pointer press on the rendered body started, so a drag
+  // (for example selecting text to copy) is not mistaken for a click.
+  let renderedPointerStart: { x: number; y: number } | null = null;
+  const CLICK_DRAG_TOLERANCE_PX = 5;
+
+  function handleRenderedBodyPointerDown(event: PointerEvent) {
+    renderedPointerStart = { x: event.clientX, y: event.clientY };
+  }
+
   function handleRenderedBodyClick(event: MouseEvent) {
     if (readOnly) return;
-    if (event.target instanceof Element && event.target.closest('a')) return;
+    if (event.target instanceof Element && event.target.closest('a, button')) return;
+    const start = renderedPointerStart;
+    renderedPointerStart = null;
+    if (
+      start
+      && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_DRAG_TOLERANCE_PX
+    ) return;
+    // Releasing a text selection still fires click; keep the reader in preview.
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
     void enterEditMode('content');
   }
 
@@ -499,8 +517,22 @@
         </div>
       {/if}
       {#if showRendered}
+        <!-- Mouse/touch shortcut only: keyboard and screen-reader users get the
+             explicit edit button below, so the wrapper needs no key handler. -->
         <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-        <div class:cursor-text={!readOnly} onclick={handleRenderedBodyClick}>
+        <div
+          class="min-h-[200px]"
+          class:cursor-text={!readOnly}
+          onpointerdown={handleRenderedBodyPointerDown}
+          onclick={handleRenderedBodyClick}
+        >
+        {#if !readOnly}
+          <button
+            type="button"
+            onclick={() => void enterEditMode('content')}
+            class="sr-only focus:not-sr-only focus:mb-2 focus:inline-block focus:rounded-md focus:bg-black/10 focus:px-3 focus:py-1 focus:text-sm focus:text-on-surface"
+          >{note.checkboxes ? 'Edit checklist' : 'Edit text'}</button>
+        {/if}
         {#if note.checkboxes}
           <ul class="space-y-2 text-on-surface">
             {#each note.checkboxes as item}
@@ -513,7 +545,7 @@
             {/each}
           </ul>
         {:else}
-          <div class="min-h-[200px] text-on-surface">
+          <div class="text-on-surface">
             {#each markdownBlocks as block}
               {#if block.type === 'heading'}
                 <svelte:element
@@ -671,7 +703,7 @@
           </div>
         {/if}
       </div>
-      <label
+      {#if !showRendered}<label
         class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
         title="Add attachment"
         aria-label="Add attachment"
@@ -695,7 +727,7 @@
         aria-label={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-      </button>
+      </button>{/if}
       <div class="relative">
         <button
           bind:this={shareButtonEl}
