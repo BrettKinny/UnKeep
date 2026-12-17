@@ -1,6 +1,6 @@
 {
   "name": "@unkeep/client",
-  "version": "0.2.7",
+  "version": "0.2.8-rc.1",
   "private": true,
   "description": "Framework-independent encrypted sync client for an UnKeep relay",
   "license": "MIT",
