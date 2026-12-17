@@ -435,16 +435,6 @@
         >
           Take a note...
         </button>
-        <button
-          type="button"
-          onmousedown={(e) => e.preventDefault()}
-          onclick={() => void focusList()}
-          class="m-2 rounded-full p-2 text-on-surface-muted transition-colors hover:bg-black/10 hover:text-on-surface dark:hover:bg-white/10"
-          title="New list"
-          aria-label="New list"
-        >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-        </button>
       </div>
     {/if}
   </div>
