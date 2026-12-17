@@ -126,13 +126,14 @@
 <article
   bind:this={card}
   data-note-id={note.id}
-  class="rounded-lg border border-border p-3 cursor-pointer transition-[box-shadow,border-color] duration-100 hover:shadow-md relative group break-inside-avoid mb-3 overflow-hidden"
+  class="rounded-lg border border-border p-3 cursor-pointer transition-[box-shadow,border-color] duration-100 hover:shadow-md relative group break-inside-avoid mb-3"
   class:ring-2={selected}
   class:ring-primary={selected}
   class:outline-2={active}
   class:outline-offset-2={active}
   class:outline-primary={active}
   class:shadow-md={active}
+  class:z-30={showColorPicker}
   style="background-color: {bgColor()}"
   onmouseenter={() => showActions = true}
   onmouseleave={() => { showActions = false; showColorPicker = false; }}
@@ -161,15 +162,26 @@
   {/if}
 
   <div class="pointer-events-none relative z-20">
-  {#if note.pinned && !trashed}
-    <div class="absolute top-2 right-2 text-on-surface-muted" title="Pinned">
-      <PinIcon filled />
-    </div>
+  {#if !trashed}
+    <button
+      type="button"
+      onclick={(e) => { e.stopPropagation(); noteStore.togglePin(note.id); }}
+      class="absolute top-1 right-1 z-20 p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-[opacity,background-color,color]"
+      class:opacity-0={!actionsVisible && !note.pinned}
+      class:opacity-100={actionsVisible || note.pinned}
+      class:pointer-events-none={!actionsVisible && !note.pinned}
+      class:pointer-events-auto={actionsVisible || note.pinned}
+      title={note.pinned ? 'Unpin' : 'Pin'}
+      aria-label={note.pinned ? 'Unpin' : 'Pin'}
+      aria-pressed={note.pinned}
+    >
+      <PinIcon filled={note.pinned} />
+    </button>
   {/if}
 
   {#if visibleImages.length}
     <div
-      class="-mx-3 -mt-3 mb-3 grid overflow-hidden border-b border-border/50"
+      class="-mx-3 -mt-3 mb-3 grid overflow-hidden rounded-t-lg border-b border-border/50"
       class:grid-cols-2={visibleImages.length > 1}
     >
       {#each visibleImages.slice(0, 4) as attachment, index}
@@ -190,7 +202,7 @@
   {/if}
 
   {#if note.title}
-    <h3 class="font-semibold text-on-surface mb-2 pr-5">{note.title}</h3>
+    <h3 class="font-semibold text-on-surface mb-2 pr-9">{note.title}</h3>
   {/if}
 
   {#if note.images?.some(attachment => !isImageAttachment(attachment))}
@@ -266,24 +278,26 @@
         Delete forever
       </button>
     {:else}
-    <button
-      type="button"
-      onclick={(e) => { e.stopPropagation(); noteStore.togglePin(note.id); }}
-      class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
-      title={note.pinned ? 'Unpin' : 'Pin'}
-      aria-label={note.pinned ? 'Unpin' : 'Pin'}
-    >
-      <PinIcon filled={note.pinned} />
-    </button>
-    <button
-      type="button"
-      onclick={(e) => { e.stopPropagation(); showColorPicker = !showColorPicker; }}
-      class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
-      title="Change color"
-      aria-label="Change color"
-    >
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
-    </button>
+    <div class="relative">
+      <button
+        type="button"
+        onclick={(e) => { e.stopPropagation(); showColorPicker = !showColorPicker; }}
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
+        title="Change color"
+        aria-label="Change color"
+        aria-expanded={showColorPicker}
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
+      </button>
+      {#if showColorPicker}
+        <div class="pointer-events-auto absolute bottom-full left-0 mb-1 z-30">
+          <ColorPicker
+            selected={note.color ?? 'default'}
+            onSelect={(color) => { noteStore.setColor(note.id, color); showColorPicker = false; }}
+          />
+        </div>
+      {/if}
+    </div>
     <button
       type="button"
       onclick={(e) => { e.stopPropagation(); handleCopy(); }}
@@ -305,14 +319,6 @@
     </button>
     {/if}
   </div>
-  {#if showColorPicker}
-    <div class="pointer-events-auto absolute left-0 bottom-full mb-1 z-30">
-      <ColorPicker
-        selected={note.color ?? 'default'}
-        onSelect={(color) => { noteStore.setColor(note.id, color); showColorPicker = false; }}
-      />
-    </div>
-  {/if}
   </div>
 </article>
 

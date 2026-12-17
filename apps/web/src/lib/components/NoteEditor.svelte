@@ -423,17 +423,13 @@
     {#if !readOnly}
       <button
         type="button"
-        onclick={() => void togglePreview()}
-        class="absolute right-2 top-2 z-10 p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
-        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
-        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
-        aria-pressed={previewing}
+        onclick={() => noteStore.togglePin(note.id)}
+        class="absolute right-2 top-2 z-10 p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
+        title={note.pinned ? 'Unpin' : 'Pin'}
+        aria-label={note.pinned ? 'Unpin' : 'Pin'}
+        aria-pressed={note.pinned}
       >
-        {#if previewing}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        {:else}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
-        {/if}
+        <PinIcon filled={note.pinned} />
       </button>
     {/if}
     <!-- Content -->
@@ -619,12 +615,18 @@
     <div class="flex items-center gap-1 p-3 border-t border-border/30">
       {#if !readOnly}
       <button
-        onclick={() => noteStore.togglePin(note.id)}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
-        title={note.pinned ? 'Unpin' : 'Pin'}
-        aria-label={note.pinned ? 'Unpin' : 'Pin'}
+        type="button"
+        onclick={() => void togglePreview()}
+        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
+        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-pressed={previewing}
       >
-        <PinIcon filled={note.pinned} />
+        {#if previewing}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        {:else}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
+        {/if}
       </button>
       <div class="relative">
         <button
