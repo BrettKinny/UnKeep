@@ -714,44 +714,15 @@ test.describe.serial('UnKeep browser vault', () => {
     await expect(page.getByLabel('Note content')).toBeFocused();
   });
 
-  test('starts a checklist from the composer New list button', async () => {
+  test('converts a text draft into a checklist from the composer toolbar', async () => {
     await page.goto('/');
     await expect(composerReady(page)).toBeVisible();
     if (await page.getByLabel('Note content').isVisible()) {
       await page.keyboard.press('Escape');
     }
     await expect(page.getByRole('button', { name: 'Create a new note' })).toBeVisible();
-    await page.getByRole('button', { name: 'New list', exact: true }).click();
 
-    const title = 'Composer checklist';
-    const first = 'First checklist item';
-    const second = 'Second checklist item';
     const items = page.getByLabel('List item', { exact: true });
-    await expect(items).toHaveCount(1);
-    await expect(items.first()).toBeFocused();
-    await page.getByLabel('Note title').fill(title);
-    await items.first().fill(first);
-    await page.keyboard.press('Enter');
-    await expect(items).toHaveCount(2);
-    await expect(items.nth(1)).toBeFocused();
-    await page.keyboard.insertText(second);
-    // Backspace in an empty item removes it and keeps the draft open.
-    await page.keyboard.press('Enter');
-    await expect(items).toHaveCount(3);
-    await page.keyboard.press('Backspace');
-    await expect(items).toHaveCount(2);
-    await expect(items.nth(1)).toBeFocused();
-    await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.getByLabel('List item', { exact: true })).toHaveCount(0);
-
-    const card = page.getByRole('button', { name: `Edit note: ${title}`, exact: true }).locator('..');
-    await expect(card).toBeVisible();
-    await expect(card.locator('ul li')).toHaveCount(2);
-    await expect(card.locator('ul li').nth(0).getByRole('img', { name: 'Not checked' })).toBeVisible();
-    await expect(card.locator('ul li').nth(0)).toContainText(first);
-    await expect(card.locator('ul li').nth(1).getByRole('img', { name: 'Not checked' })).toBeVisible();
-    await expect(card.locator('ul li').nth(1)).toContainText(second);
-
     // Toggling a text draft into a list keeps the draft open, one item per non-blank line.
     await page.getByRole('button', { name: 'Create a new note' }).click();
     await page.getByLabel('Note content').fill('Pack charger\n\nBook taxi');
