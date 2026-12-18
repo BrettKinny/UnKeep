@@ -27,7 +27,7 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 - Fixed the note-card colour picker: the picker anchors to the colour swatch,
   the card no longer clips it with `overflow-hidden`, and the active card stacks
   above neighbouring cards while the picker is open.
-- Updated the container runtime BusyBox pins to `1.37.0-r34`, matching the
+- Updated the container runtime BusyBox pins to `1.37.0-r35`, matching the
   refreshed Alpine 3.24 repository, so container builds resolve again.
 
 ## [0.2.7] - 2026-12-16
