@@ -8,6 +8,28 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.8-rc.1] - 2026-12-17
+
+### Changed
+
+- Note cards now show the pin control in the top-right corner instead of a
+  separate pinned indicator plus a bottom action-bar button. Pinned notes keep
+  the filled pin visible; unpinned notes reveal the outline pin with the other
+  hover/focus actions.
+- The expanded note editor places the pin control in the top-right corner and
+  moves the edit/preview toggle to the bottom-left of the toolbar.
+- Removed the **New list** button from the collapsed composer. Clicking the bar
+  still expands the composer, which keeps the **Show / Hide checkboxes** toggle,
+  and the `l` keyboard shortcut still starts a list.
+
+### Fixed
+
+- Fixed the note-card colour picker: the picker anchors to the colour swatch,
+  the card no longer clips it with `overflow-hidden`, and the active card stacks
+  above neighbouring cards while the picker is open.
+- Updated the container runtime BusyBox pins to `1.37.0-r35`, matching the
+  refreshed Alpine 3.24 repository, so container builds resolve again.
+
 ## [0.2.7] - 2026-12-16
 
 ### Added
@@ -406,7 +428,8 @@ collaboration.
 
 - Initial client-side encryption and input-hardening work.
 
-[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.8-rc.1...HEAD
+[0.2.8-rc.1]: https://github.com/BrettKinny/UnKeep/compare/v0.2.7...v0.2.8-rc.1
 [0.2.7]: https://github.com/BrettKinny/UnKeep/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.6
 [0.2.5]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.5
