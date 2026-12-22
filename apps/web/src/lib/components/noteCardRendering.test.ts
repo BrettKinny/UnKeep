@@ -80,6 +80,16 @@ describe('NoteCard Markdown rendering', () => {
     expect(body).toContain('pointer-events-auto');
   });
 
+  it('renders a direct Markdown download action on note cards', () => {
+    const body = renderCard({ title: 'Packing list' });
+
+    expect(body).toContain('title="Download .md"');
+    expect(body).toContain('aria-label="Download note as Markdown"');
+    expect(body).toContain('M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2');
+    expect(body).toMatch(/<button[^>]*aria-label="Download note as Markdown"[^>]*>/);
+    expect(body).not.toMatch(/<button[^>]*aria-label="Download note as Markdown"[^>]*disabled/);
+  });
+
   it('renders checklist items with the shared accessible checkbox instead of glyphs', () => {
     const body = renderCard({
       checkboxes: [
@@ -108,6 +118,23 @@ describe('NoteCard Markdown rendering', () => {
 });
 
 describe('NoteEditor preview rendering', () => {
+  it('renders the direct toolbar Markdown download button in editable notes', () => {
+    const body = stripMarkers(render(NoteEditor, {
+      props: { note: makeNote({ title: 'Packing list' }), onClose: () => {} },
+    }).body);
+
+    expect(body).toContain('title="Download .md"');
+    expect(body).toContain('aria-label="Download note as Markdown"');
+    expect(body).toContain('M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2');
+    expect(body.match(/aria-label="Download note as Markdown"/g)).toHaveLength(1);
+    expect(body).toContain('aria-label="Share note"');
+
+    const readOnly = stripMarkers(render(NoteEditor, {
+      props: { note: makeNote({ title: 'Packing list' }), onClose: () => {}, readOnly: true },
+    }).body);
+    expect(readOnly).not.toContain('aria-label="Download note as Markdown"');
+  });
+
   it('uses the shared Markdown renderer and accessible checklist checkboxes', () => {
     const markdown = stripMarkers(render(NoteEditor, {
       props: {

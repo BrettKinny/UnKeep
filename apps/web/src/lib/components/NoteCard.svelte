@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { Note } from '@unkeep/core';
   import { noteStore } from '$lib/noteStore.svelte';
-  import { toastStore } from '$lib/toast.svelte';
   import { colorMap } from '$lib/colors';
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
-  import { trashNoteWithUndo } from '$lib/noteActions';
+  import { copyNoteWithFeedback, downloadNoteWithFeedback, trashNoteWithUndo } from '$lib/noteActions';
   import AttachmentChip from './AttachmentChip.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import LinkedText from './LinkedText.svelte';
@@ -44,6 +43,7 @@
   let showActions = $state(false);
   let showColorPicker = $state(false);
   let mutatingTrash = $state(false);
+  let downloading = $state(false);
   let actionsVisible = $derived(showActions || showColorPicker);
   let visibleImages = $derived(note.images?.filter(
     attachment => isImageAttachment(attachment) && hasLocalAttachmentUrl(attachment),
@@ -115,11 +115,17 @@
   }
 
   function handleCopy() {
-    const text = note.checkboxes
-      ? note.checkboxes.map(c => `${c.checked ? '☑' : '☐'} ${c.text}`).join('\n')
-      : note.content;
-    navigator.clipboard.writeText(text);
-    toastStore.show('Copied to clipboard');
+    void copyNoteWithFeedback(note);
+  }
+
+  async function handleDownload() {
+    if (downloading) return;
+    downloading = true;
+    try {
+      await downloadNoteWithFeedback(note);
+    } finally {
+      downloading = false;
+    }
   }
 </script>
 
@@ -306,6 +312,16 @@
       aria-label="Copy"
     >
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+    </button>
+    <button
+      type="button"
+      onclick={(e) => { e.stopPropagation(); void handleDownload(); }}
+      disabled={downloading}
+      class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"
+      title="Download .md"
+      aria-label="Download note as Markdown"
+    >
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2"/></svg>
     </button>
     <button
       type="button"

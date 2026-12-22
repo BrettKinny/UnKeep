@@ -58,6 +58,58 @@ describe('component accessibility contracts', () => {
     expect(componentSource('NoteCard')).toContain('await trashNoteWithUndo(note.id);');
   });
 
+  it('offers a direct Markdown download button on cards without triggering edit or duplicate clicks', () => {
+    const source = componentSource('NoteCard');
+
+    expect(source).toContain(
+      "import { copyNoteWithFeedback, downloadNoteWithFeedback, trashNoteWithUndo } from '$lib/noteActions';",
+    );
+    expect(source).toContain('let downloading = $state(false);');
+    expect(source).toMatch(
+      /async function handleDownload\(\)\s*\{\s*if \(downloading\) return;\s*downloading = true;/s,
+    );
+    expect(source).toContain('await downloadNoteWithFeedback(note);');
+    expect(source).toContain('downloading = false;');
+    expect(source).toMatch(
+      /<button\s+type="button"\s+onclick=\{\(e\) => \{ e\.stopPropagation\(\); void handleDownload\(\); \}\}\s+disabled=\{downloading\}/s,
+    );
+    expect(source).toContain('title="Download .md"');
+    expect(source).toContain('aria-label="Download note as Markdown"');
+    expect(source).toContain(
+      'aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2"/>',
+    );
+    const copyIndex = source.indexOf('aria-label="Copy"');
+    const downloadIndex = source.indexOf('aria-label="Download note as Markdown"');
+    const trashIndex = source.indexOf('aria-label="Move to Trash"');
+    expect(copyIndex).toBeGreaterThan(-1);
+    expect(downloadIndex).toBeGreaterThan(copyIndex);
+    expect(trashIndex).toBeGreaterThan(downloadIndex);
+  });
+
+  it('adds download folder controls to the app menu without changing existing entries', () => {
+    const source = componentSource('AppMenu');
+
+    expect(source).toContain("import { downloadFolder } from '$lib/downloadFolder.svelte';");
+    expect(source).toContain("import { toastStore } from '$lib/toast.svelte';");
+    expect(source).toContain('async function handlePickDownloadFolder()');
+    expect(source).toMatch(/async function handlePickDownloadFolder\(\)\s*\{\s*open = false;/);
+    expect(source).toContain('await downloadFolder.pickFolder()');
+    expect(source).toContain('Download folder set to "${name}"');
+    expect(source).toContain('Could not select download folder');
+    expect(source).toContain('async function handleClearDownloadFolder()');
+    expect(source).toContain('await downloadFolder.clearFolder()');
+    expect(source).toContain('Download folder reset to browser default');
+    expect(source).toContain('>Download folder</p>');
+    expect(source).toContain("'Change folder…'");
+    expect(source).toContain("'Choose folder…'");
+    expect(source).toContain('>Reset</button>');
+    expect(source).toContain('Browser default');
+    expect(source).toContain('Uses browser default (folder selection is unavailable in this browser).');
+    expect(source).toContain('run(onShowShortcuts)');
+    expect(source).toContain('run(onManageAccess)');
+    expect(source).toContain('theme.set(mode)');
+  });
+
   it('focuses, traps Tab within, and restores focus from the shortcuts dialog', () => {
     const source = componentSource('ShortcutsDialog');
 
@@ -206,6 +258,38 @@ describe('component accessibility contracts', () => {
     expect(source).toContain(
       'Unencrypted Quick Send snapshot copied; anyone with the link can read it',
     );
+  });
+
+  it('exposes direct and share-menu Markdown download actions with duplicate-click guards', () => {
+    const source = componentSource('NoteEditor');
+
+    expect(source).toContain("import { copyNoteWithFeedback, downloadNoteWithFeedback } from '$lib/noteActions';");
+    expect(source).not.toContain('downloadNoteMarkdown');
+    expect(source).toContain('let downloading = $state(false);');
+    expect(source).toMatch(
+      /async function handleDownloadMarkdown\(\)\s*\{\s*if \(downloading\) return;\s*const wasShareMenuOpen = showShareMenu;\s*downloading = true;/s,
+    );
+    expect(source).toContain('const ok = await downloadNoteWithFeedback(note);');
+    expect(source).toContain('if (ok && wasShareMenuOpen && showShareMenu) closeShareMenu();');
+    expect(source).toContain('downloading = false;');
+    expect(source).toMatch(
+      /<button\s+type="button"\s+onclick=\{\(\) => void handleDownloadMarkdown\(\)\}\s+disabled=\{downloading\}\s+class="p-2 rounded-full hover:bg-black\/10 dark:hover:bg-white\/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"\s+title="Download \.md"\s+aria-label="Download note as Markdown"/s,
+    );
+    expect(source).toMatch(
+      /role="menuitem"[^>]*onclick=\{\(\) => void handleDownloadMarkdown\(\)\}[^>]*disabled=\{downloading\}[^>]*>Download \.md<\/button>/s,
+    );
+    const colorIndex = source.indexOf('aria-label="Change color"');
+    const copyIndex = source.indexOf('aria-label="Copy"');
+    const directIndex = source.indexOf('aria-label="Download note as Markdown"');
+    const shareIndex = source.indexOf('aria-label="Share note"');
+    const spacerIndex = source.indexOf('<span class="flex-1"></span>');
+    const trashIndex = source.indexOf('aria-label="Move to Trash"');
+    expect(colorIndex).toBeGreaterThan(-1);
+    expect(copyIndex).toBeGreaterThan(colorIndex);
+    expect(directIndex).toBeGreaterThan(copyIndex);
+    expect(shareIndex).toBeGreaterThan(directIndex);
+    expect(spacerIndex).toBeGreaterThan(shareIndex);
+    expect(trashIndex).toBeGreaterThan(spacerIndex);
   });
 
   it('renders attachment links only after the local object-URL guard passes', () => {

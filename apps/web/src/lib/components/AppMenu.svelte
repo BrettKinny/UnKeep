@@ -1,5 +1,7 @@
 <script lang="ts">
   import { theme, type ThemeMode } from '$lib/theme.svelte';
+  import { downloadFolder } from '$lib/downloadFolder.svelte';
+  import { toastStore } from '$lib/toast.svelte';
 
   let {
     inTrash,
@@ -35,6 +37,21 @@
       event.preventDefault();
       open = false;
     }
+  }
+
+  async function handlePickDownloadFolder() {
+    open = false;
+    try {
+      const name = await downloadFolder.pickFolder();
+      if (name) toastStore.show(`Download folder set to "${name}"`);
+    } catch (error) {
+      toastStore.show(error instanceof Error ? error.message : 'Could not select download folder');
+    }
+  }
+
+  async function handleClearDownloadFolder() {
+    await downloadFolder.clearFolder();
+    toastStore.show('Download folder reset to browser default');
   }
 </script>
 
@@ -104,6 +121,32 @@
             >{mode}</button>
           {/each}
         </div>
+      </div>
+      <div class="my-2 border-t border-border"></div>
+      <div class="px-3 py-2">
+        <p class="mb-1.5 text-xs font-medium text-on-surface-muted">Download folder</p>
+        {#if downloadFolder.supported}
+          <p
+            class="mb-2 truncate text-xs text-on-surface"
+            title={downloadFolder.folderName ?? 'Browser default'}
+          >{downloadFolder.folderName ?? 'Browser default'}</p>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded-md border border-border px-2 py-1 text-xs text-on-surface hover:bg-surface-dim focus-visible:outline-2 focus-visible:outline-primary"
+              onclick={() => void handlePickDownloadFolder()}
+            >{downloadFolder.folderName ? 'Change folder…' : 'Choose folder…'}</button>
+            {#if downloadFolder.folderName}
+              <button
+                type="button"
+                class="rounded-md px-2 py-1 text-xs text-on-surface-muted hover:bg-surface-dim hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+                onclick={() => void handleClearDownloadFolder()}
+              >Reset</button>
+            {/if}
+          </div>
+        {:else}
+          <p class="text-xs text-on-surface-muted">Uses browser default (folder selection is unavailable in this browser).</p>
+        {/if}
       </div>
       <div class="my-2 border-t border-border"></div>
       <button type="button" class="menu-item" role="menuitem" onclick={() => run(onManageAccess)}>
