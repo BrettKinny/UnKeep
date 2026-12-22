@@ -3,6 +3,7 @@
   import type { Note } from '@unkeep/core';
   import { noteStore } from '$lib/noteStore.svelte';
   import { toastStore } from '$lib/toast.svelte';
+  import { downloadNoteWithFeedback } from '$lib/noteActions';
   import { encodeQuickSendNote, getShareUrl } from '$lib/quickSend';
   import { colorMap } from '$lib/colors';
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
@@ -10,7 +11,6 @@
   import { isTextEntryTarget } from '$lib/shortcuts';
   import { canonicalNoteLinkHref, extractNoteLinks } from '$lib/noteLinks';
   import {
-    downloadNoteMarkdown,
     noteShareTitle,
     noteToShareMarkdown,
     noteToShareText,
@@ -134,6 +134,7 @@
   let previewing = $state(true);
   let showRendered = $derived(readOnly || previewing);
   let deleting = $state(false);
+  let downloading = $state(false);
   let noteLinks = $derived(extractNoteLinks({ content, checkboxes: note.checkboxes }));
   let previewedUrls = $derived(
     new Set(linkPreviewItems.map(item => canonicalNoteLinkHref(item.url) ?? item.url)),
@@ -364,13 +365,15 @@
     }
   }
 
-  function handleDownloadMarkdown() {
+  async function handleDownloadMarkdown() {
+    if (downloading) return;
+    const wasShareMenuOpen = showShareMenu;
+    downloading = true;
     try {
-      downloadNoteMarkdown(note);
-      closeShareMenu();
-      toastStore.show('Markdown note downloaded');
-    } catch (error) {
-      toastStore.show(error instanceof Error ? error.message : 'Could not download the note');
+      const ok = await downloadNoteWithFeedback(note);
+      if (ok && wasShareMenuOpen && showShareMenu) closeShareMenu();
+    } finally {
+      downloading = false;
     }
   }
 
@@ -671,6 +674,16 @@
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
       </button>{/if}
+      <button
+        type="button"
+        onclick={() => void handleDownloadMarkdown()}
+        disabled={downloading}
+        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"
+        title="Download .md"
+        aria-label="Download note as Markdown"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2"/></svg>
+      </button>
       <div class="relative">
         <button
           bind:this={shareButtonEl}
@@ -717,7 +730,8 @@
                 type="button"
                 role="menuitem"
                 class="rounded-lg px-3 py-2 text-left hover:bg-surface-dim focus:bg-surface-dim"
-                onclick={handleDownloadMarkdown}
+                onclick={() => void handleDownloadMarkdown()}
+                disabled={downloading}
               >Download .md</button>
               <div class="my-1 border-t border-border"></div>
               <button

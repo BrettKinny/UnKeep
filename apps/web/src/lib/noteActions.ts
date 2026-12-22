@@ -1,3 +1,5 @@
+import type { Note } from '@unkeep/core';
+import { downloadFolder } from './downloadFolder.svelte';
 import { noteStore } from './noteStore.svelte.js';
 import { toastStore } from './toast.svelte.js';
 
@@ -17,4 +19,23 @@ export async function trashNoteWithUndo(id: string): Promise<boolean> {
     timeout: 5000,
   });
   return true;
+}
+
+export async function downloadNoteWithFeedback(note: Note): Promise<boolean> {
+  try {
+    const result = await downloadFolder.saveNoteMarkdown(note);
+    if (result.destination === 'folder') {
+      toastStore.show(`Saved "${result.filename}" to ${result.folderName}`);
+    } else if (result.fallbackReason === 'permission-denied') {
+      toastStore.show(`Folder access denied; downloaded "${result.filename}" via browser`);
+    } else if (result.fallbackReason === 'folder-unavailable') {
+      toastStore.show(`Configured folder unavailable; downloaded "${result.filename}" via browser`);
+    } else {
+      toastStore.show('Markdown note downloaded');
+    }
+    return true;
+  } catch (error) {
+    toastStore.show(error instanceof Error ? error.message : 'Could not download the note');
+    return false;
+  }
 }
