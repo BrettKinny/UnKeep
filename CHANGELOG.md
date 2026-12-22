@@ -8,6 +8,25 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.8-rc.2] - 2026-12-22
+
+### Added
+
+- Direct **Download .md** button on note cards and in the note editor toolbar
+  (available in both preview and edit modes).
+- Configurable per-device **Download folder** in the app menu using the File
+  System Access API (`showDirectoryPicker`), persisted in IndexedDB. Saves
+  numbered copies (`Note (2).md`, `Note (3).md`, …) when a file already exists
+  and falls back to standard browser downloads on unsupported browsers or when
+  folder access is unavailable.
+
+### Changed
+
+- Aligned shared toolbar icon placement between collapsed note cards and the
+  expanded note editor: **Color**, **Copy**, and **Download** stay in the same
+  left-side order across card, preview, and edit views, with **Move to Trash**
+  separated on the right.
+
 ## [0.2.8-rc.1] - 2026-12-17
 
 ### Changed
@@ -428,7 +447,8 @@ collaboration.
 
 - Initial client-side encryption and input-hardening work.
 
-[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.8-rc.1...HEAD
+[Unreleased]: https://github.com/BrettKinny/UnKeep/compare/v0.2.8-rc.2...HEAD
+[0.2.8-rc.2]: https://github.com/BrettKinny/UnKeep/compare/v0.2.8-rc.1...v0.2.8-rc.2
 [0.2.8-rc.1]: https://github.com/BrettKinny/UnKeep/compare/v0.2.7...v0.2.8-rc.1
 [0.2.7]: https://github.com/BrettKinny/UnKeep/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/BrettKinny/UnKeep/compare/v0.2.4...v0.2.6
