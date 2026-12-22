@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { Note } from '@unkeep/core';
   import { noteStore } from '$lib/noteStore.svelte';
-  import { toastStore } from '$lib/toast.svelte';
   import { colorMap } from '$lib/colors';
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
-  import { downloadNoteWithFeedback, trashNoteWithUndo } from '$lib/noteActions';
+  import { copyNoteWithFeedback, downloadNoteWithFeedback, trashNoteWithUndo } from '$lib/noteActions';
   import AttachmentChip from './AttachmentChip.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import LinkedText from './LinkedText.svelte';
@@ -116,11 +115,7 @@
   }
 
   function handleCopy() {
-    const text = note.checkboxes
-      ? note.checkboxes.map(c => `${c.checked ? '☑' : '☐'} ${c.text}`).join('\n')
-      : note.content;
-    navigator.clipboard.writeText(text);
-    toastStore.show('Copied to clipboard');
+    void copyNoteWithFeedback(note);
   }
 
   async function handleDownload() {

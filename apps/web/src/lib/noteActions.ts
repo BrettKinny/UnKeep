@@ -21,6 +21,20 @@ export async function trashNoteWithUndo(id: string): Promise<boolean> {
   return true;
 }
 
+export async function copyNoteWithFeedback(note: Note): Promise<boolean> {
+  const text = note.checkboxes
+    ? note.checkboxes.map(item => `${item.checked ? '☑' : '☐'} ${item.text}`).join('\n')
+    : note.content;
+  try {
+    await navigator.clipboard.writeText(text);
+    toastStore.show('Copied to clipboard');
+    return true;
+  } catch {
+    toastStore.show('Could not copy to clipboard');
+    return false;
+  }
+}
+
 export async function downloadNoteWithFeedback(note: Note): Promise<boolean> {
   try {
     const result = await downloadFolder.saveNoteMarkdown(note);

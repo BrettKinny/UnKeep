@@ -3,7 +3,7 @@
   import type { Note } from '@unkeep/core';
   import { noteStore } from '$lib/noteStore.svelte';
   import { toastStore } from '$lib/toast.svelte';
-  import { downloadNoteWithFeedback } from '$lib/noteActions';
+  import { copyNoteWithFeedback, downloadNoteWithFeedback } from '$lib/noteActions';
   import { encodeQuickSendNote, getShareUrl } from '$lib/quickSend';
   import { colorMap } from '$lib/colors';
   import { hasLocalAttachmentUrl, isImageAttachment } from '$lib/attachments';
@@ -365,6 +365,10 @@
     }
   }
 
+  function handleCopy() {
+    void copyNoteWithFeedback(note);
+  }
+
   async function handleDownloadMarkdown() {
     if (downloading) return;
     const wasShareMenuOpen = showShareMenu;
@@ -615,28 +619,16 @@
     </div>
 
     <!-- Toolbar -->
-    <div class="flex items-center gap-1 p-3 border-t border-border/30">
+    <div class="flex items-center gap-0.5 sm:gap-1 p-3 border-t border-border/30">
       {#if !readOnly}
-      <button
-        type="button"
-        onclick={() => void togglePreview()}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
-        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
-        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
-        aria-pressed={previewing}
-      >
-        {#if previewing}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        {:else}
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
-        {/if}
-      </button>
       <div class="relative">
         <button
+          type="button"
           onclick={() => showColorPicker = !showColorPicker}
-          class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
+          class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
           title="Change color"
           aria-label="Change color"
+          aria-expanded={showColorPicker}
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
         </button>
@@ -649,36 +641,20 @@
           </div>
         {/if}
       </div>
-      {#if !showRendered}<label
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
-        title="Add attachment"
-        aria-label="Add attachment"
-      >
-        <input
-          type="file"
-          class="sr-only"
-          onchange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (file) void noteStore.addAttachment(note.id, file);
-            event.currentTarget.value = '';
-          }}
-        />
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
-      </label>
       <button
         type="button"
-        onclick={() => noteStore.toggleChecklist(note.id)}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors"
-        title={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
-        aria-label={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
+        onclick={handleCopy}
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
+        title="Copy"
+        aria-label="Copy"
       >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-      </button>{/if}
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+      </button>
       <button
         type="button"
         onclick={() => void handleDownloadMarkdown()}
         disabled={downloading}
-        class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"
         title="Download .md"
         aria-label="Download note as Markdown"
       >
@@ -686,9 +662,10 @@
       </button>
       <div class="relative">
         <button
+          type="button"
           bind:this={shareButtonEl}
           onclick={() => void handleShare()}
-          class="p-2 rounded-full hover:bg-black/10 text-on-surface-muted hover:text-on-surface transition-colors {showShareMenu ? 'bg-black/10' : ''}"
+          class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors {showShareMenu ? 'bg-black/10' : ''}"
           title="Share note"
           aria-label="Share note"
           aria-haspopup="menu"
@@ -699,7 +676,7 @@
         {#if showShareMenu}
           <div
             bind:this={shareMenuEl}
-            class="absolute bottom-full right-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-surface text-on-surface shadow-xl"
+            class="absolute bottom-full -left-8 sm:left-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-surface text-on-surface shadow-xl"
             role="menu"
             aria-label="Share note options"
           >
@@ -746,19 +723,61 @@
       </div>
       <button
         type="button"
+        onclick={() => void togglePreview()}
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors {previewing ? 'bg-black/10 text-on-surface' : ''}"
+        title={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-label={previewing ? 'Back to editing' : note.checkboxes ? 'Preview checklist' : 'Preview Markdown'}
+        aria-pressed={previewing}
+      >
+        {#if previewing}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        {:else}
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4Z"/></svg>
+        {/if}
+      </button>
+      {#if !showRendered}<label
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
+        title="Add attachment"
+        aria-label="Add attachment"
+      >
+        <input
+          type="file"
+          class="sr-only"
+          onchange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            if (file) void noteStore.addAttachment(note.id, file);
+            event.currentTarget.value = '';
+          }}
+        />
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+      </label>
+      <button
+        type="button"
+        onclick={() => noteStore.toggleChecklist(note.id)}
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors"
+        title={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
+        aria-label={note.checkboxes ? 'Convert to text' : 'Convert to checklist'}
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+      </button>{/if}
+      {/if}
+      <span class="flex-1"></span>
+      {#if !readOnly}
+      <button
+        type="button"
         onclick={handleDelete}
         disabled={deleting}
-        class="p-2 rounded-full hover:bg-black/10 text-danger transition-colors"
+        class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-danger transition-colors"
         title="Move to Trash"
         aria-label="Move to Trash"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
       </button>
       {/if}
-      <span class="flex-1"></span>
       <button
+        type="button"
         onclick={onClose}
-        class="px-4 py-1.5 text-sm rounded-md hover:bg-black/10 text-on-surface transition-colors"
+        class="px-2.5 sm:px-4 py-1.5 text-sm rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-on-surface transition-colors"
       >
         Close
       </button>

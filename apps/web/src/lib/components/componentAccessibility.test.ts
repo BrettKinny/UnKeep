@@ -62,7 +62,7 @@ describe('component accessibility contracts', () => {
     const source = componentSource('NoteCard');
 
     expect(source).toContain(
-      "import { downloadNoteWithFeedback, trashNoteWithUndo } from '$lib/noteActions';",
+      "import { copyNoteWithFeedback, downloadNoteWithFeedback, trashNoteWithUndo } from '$lib/noteActions';",
     );
     expect(source).toContain('let downloading = $state(false);');
     expect(source).toMatch(
@@ -263,7 +263,7 @@ describe('component accessibility contracts', () => {
   it('exposes direct and share-menu Markdown download actions with duplicate-click guards', () => {
     const source = componentSource('NoteEditor');
 
-    expect(source).toContain("import { downloadNoteWithFeedback } from '$lib/noteActions';");
+    expect(source).toContain("import { copyNoteWithFeedback, downloadNoteWithFeedback } from '$lib/noteActions';");
     expect(source).not.toContain('downloadNoteMarkdown');
     expect(source).toContain('let downloading = $state(false);');
     expect(source).toMatch(
@@ -273,15 +273,23 @@ describe('component accessibility contracts', () => {
     expect(source).toContain('if (ok && wasShareMenuOpen && showShareMenu) closeShareMenu();');
     expect(source).toContain('downloading = false;');
     expect(source).toMatch(
-      /<button\s+type="button"\s+onclick=\{\(\) => void handleDownloadMarkdown\(\)\}\s+disabled=\{downloading\}\s+class="p-2 rounded-full hover:bg-black\/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"\s+title="Download \.md"\s+aria-label="Download note as Markdown"/s,
+      /<button\s+type="button"\s+onclick=\{\(\) => void handleDownloadMarkdown\(\)\}\s+disabled=\{downloading\}\s+class="p-2 rounded-full hover:bg-black\/10 dark:hover:bg-white\/10 text-on-surface-muted hover:text-on-surface transition-colors disabled:opacity-50"\s+title="Download \.md"\s+aria-label="Download note as Markdown"/s,
     );
     expect(source).toMatch(
       /role="menuitem"[^>]*onclick=\{\(\) => void handleDownloadMarkdown\(\)\}[^>]*disabled=\{downloading\}[^>]*>Download \.md<\/button>/s,
     );
+    const colorIndex = source.indexOf('aria-label="Change color"');
+    const copyIndex = source.indexOf('aria-label="Copy"');
     const directIndex = source.indexOf('aria-label="Download note as Markdown"');
     const shareIndex = source.indexOf('aria-label="Share note"');
-    expect(directIndex).toBeGreaterThan(-1);
+    const spacerIndex = source.indexOf('<span class="flex-1"></span>');
+    const trashIndex = source.indexOf('aria-label="Move to Trash"');
+    expect(colorIndex).toBeGreaterThan(-1);
+    expect(copyIndex).toBeGreaterThan(colorIndex);
+    expect(directIndex).toBeGreaterThan(copyIndex);
     expect(shareIndex).toBeGreaterThan(directIndex);
+    expect(spacerIndex).toBeGreaterThan(shareIndex);
+    expect(trashIndex).toBeGreaterThan(spacerIndex);
   });
 
   it('renders attachment links only after the local object-URL guard passes', () => {
