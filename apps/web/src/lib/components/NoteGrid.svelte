@@ -12,6 +12,7 @@
     onSelect,
     onPermanentDelete,
     activeId = null,
+    layout = 'grid',
   }: {
     pinnedNotes: Note[];
     unpinnedNotes: Note[];
@@ -22,13 +23,14 @@
     onSelect?: (note: Note, selected: boolean) => void;
     onPermanentDelete?: (note: Note) => void;
     activeId?: string | null;
+    layout?: 'grid' | 'list';
   } = $props();
 </script>
 
 {#if pinnedNotes.length > 0}
   <div class="mb-6">
     <h2 class="text-xs font-semibold text-on-surface-muted uppercase tracking-wide mb-3 px-1">Pinned</h2>
-    <div class="note-columns">
+    <div class={layout === 'list' ? 'flex flex-col' : 'note-columns'}>
       {#each pinnedNotes as note (note.id)}
         <NoteCard {note} {onEdit} {trashed} selected={selectedIds?.has(note.id)} active={note.id === activeId} {onSelect} {onPermanentDelete} />
       {/each}
@@ -40,7 +42,7 @@
   {#if pinnedNotes.length > 0}
     <h2 class="text-xs font-semibold text-on-surface-muted uppercase tracking-wide mb-3 px-1">Others</h2>
   {/if}
-  <div class="note-columns">
+  <div class={layout === 'list' ? 'flex flex-col' : 'note-columns'}>
     {#each unpinnedNotes as note (note.id)}
       <NoteCard {note} {onEdit} {trashed} selected={selectedIds?.has(note.id)} active={note.id === activeId} {onSelect} {onPermanentDelete} />
     {/each}
