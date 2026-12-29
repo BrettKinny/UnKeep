@@ -18,6 +18,7 @@ import {
 } from '@unkeep/client';
 import { LocalNoteConflictError } from '@unkeep/core/experimental';
 import { toastStore } from './toast.svelte';
+import { compareNotesBySort, viewPrefs } from './viewPrefs.svelte';
 import { clientStorage } from './clientStorage';
 import { attachmentSizeError } from './attachments';
 import { normalizeAttachmentMetadata } from './clipboardPaste';
@@ -336,7 +337,7 @@ export class NoteStore {
       .filter(n => n.trashedAt === undefined)
       .sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return b.updatedAt - a.updatedAt;
+        return compareNotesBySort(a, b, viewPrefs);
       })
   );
 

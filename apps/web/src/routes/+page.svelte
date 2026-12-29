@@ -18,6 +18,17 @@
   import { extractPastedImages } from '$lib/clipboardPaste';
   import { isActivatableTarget, isTextEntryTarget, matchShortcut, prefersAutofocusComposer, type ShortcutAction } from '$lib/shortcuts';
   import { nextNoteId, readNoteRects, type Direction } from '$lib/gridNavigation';
+  import { viewPrefs, type NoteSortBy } from '$lib/viewPrefs.svelte';
+
+  const sortOptions: { value: NoteSortBy; label: string }[] = [
+    { value: 'modified', label: 'Modified' },
+    { value: 'created', label: 'Created' },
+    { value: 'title', label: 'Alphabetical' },
+  ];
+  function sortDirectionLabel(): string {
+    if (viewPrefs.sortBy === 'title') return viewPrefs.sortAsc ? 'A to Z' : 'Z to A';
+    return viewPrefs.sortAsc ? 'Oldest first' : 'Newest first';
+  }
 
   type ContentView = 'notes' | 'trash';
   interface DeleteConfirmation { ids: string[]; emptyAll: boolean }
@@ -473,11 +484,57 @@
         </section>
       {:else}
         <NoteInput bind:this={noteInput} />
+        <div class="mb-4 flex flex-wrap items-center justify-end gap-2">
+          <div class="flex items-center rounded-lg border border-border" role="group" aria-label="Note layout">
+            <button
+              type="button"
+              class="grid h-9 w-9 place-items-center rounded-l-lg text-on-surface-muted transition-colors focus-visible:outline-2 focus-visible:outline-primary {viewPrefs.layout === 'grid' ? 'bg-surface-dim text-on-surface' : 'hover:bg-surface-dim'}"
+              aria-pressed={viewPrefs.layout === 'grid'}
+              aria-label="Grid view"
+              title="Grid view"
+              onclick={() => viewPrefs.setLayout('grid')}
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </button>
+            <button
+              type="button"
+              class="grid h-9 w-9 place-items-center rounded-r-lg border-l border-border text-on-surface-muted transition-colors focus-visible:outline-2 focus-visible:outline-primary {viewPrefs.layout === 'list' ? 'bg-surface-dim text-on-surface' : 'hover:bg-surface-dim'}"
+              aria-pressed={viewPrefs.layout === 'list'}
+              aria-label="List view"
+              title="List view"
+              onclick={() => viewPrefs.setLayout('list')}
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+          </div>
+          <label class="flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm text-on-surface-muted">
+            <span class="sr-only">Sort notes by</span>
+            <select
+              class="bg-transparent text-sm text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+              onchange={(event) => viewPrefs.setSortBy((event.currentTarget as HTMLSelectElement).value as NoteSortBy)}
+            >
+              {#each sortOptions as option (option.value)}
+                <option value={option.value} selected={viewPrefs.sortBy === option.value}>{option.label}</option>
+              {/each}
+            </select>
+          </label>
+          <button
+            type="button"
+            class="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-sm text-on-surface-muted hover:bg-surface-dim hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+            onclick={() => viewPrefs.toggleSortDirection()}
+            aria-label={`Sort direction: ${sortDirectionLabel()}. Click to reverse.`}
+            title={sortDirectionLabel()}
+          >
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7h13M3 12h9M3 17h5m13-13v16m0 0 4-4m-4 4-4-4" transform="translate(-1)"/></svg>
+            <span class="hidden sm:inline">{sortDirectionLabel()}</span>
+          </button>
+        </div>
         <NoteGrid
           pinnedNotes={noteStore.pinnedNotes}
           unpinnedNotes={noteStore.unpinnedNotes}
           onEdit={(note) => editingNote = note}
           activeId={activeNoteId}
+          layout={viewPrefs.layout}
         />
       {/if}
     </div>
