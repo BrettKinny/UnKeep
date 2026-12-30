@@ -319,6 +319,19 @@ describe('component accessibility contracts', () => {
     expect(source).toContain('noteStore.createNoteWithAttachments(');
   });
 
+  it('offers an arbitrary-file attachment picker in NoteInput and renders non-image files as chips', () => {
+    const source = componentSource('NoteInput');
+
+    expect(source).toContain('title="Add attachment"');
+    expect(source).toContain('aria-label="Add attachment"');
+    expect(source).toMatch(/<input[^>]*type="file"[^>]*onchange=/s);
+    expect(source).not.toContain('accept=');
+    expect(source).toContain('addPendingFiles(files)');
+    expect(source).toContain("import AttachmentChip from './AttachmentChip.svelte';");
+    expect(source).toContain('isImageAttachment({ mimeType: item.file.type })');
+    expect(source).toContain('<AttachmentChip');
+  });
+
   it('announces quarantine separately as a polite amber warning without retry semantics', () => {
     const source = componentSource('SyncStatus');
     const warningStart = source.indexOf('{#if noteStore.syncQuarantineCount > 0}');

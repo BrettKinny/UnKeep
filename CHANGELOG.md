@@ -8,6 +8,12 @@ Because UnKeep is still `0.x`, minor releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- Added an **Add attachment** file picker to the new-note composer. It accepts
+  arbitrary files like the note editor, previews images inline, and shows other
+  files as downloadable chips before saving them with the note.
+
 ## [0.2.8-rc.2] - 2026-12-22
 
 ### Added

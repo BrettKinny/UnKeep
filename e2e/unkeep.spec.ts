@@ -835,4 +835,43 @@ test.describe.serial('UnKeep browser vault', () => {
       await expect.poll(() => reloaded.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     }
   });
+
+  test('attaches an arbitrary file from the new-note composer and keeps it after reload', async () => {
+    const title = 'Composer file attachment';
+    const fileName = 'playwright-report.txt';
+    const fileContents = 'Attachment chosen from the new-note composer.';
+
+    await page.goto('/');
+    await openComposer(page);
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.getByTitle('Add attachment').click();
+    await (await fileChooserPromise).setFiles({
+      name: fileName,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(fileContents),
+    });
+    const pendingChip = page.getByText(fileName, { exact: true });
+    await expect(pendingChip).toBeVisible();
+
+    await page.getByLabel('Note title').fill(title);
+    await page.getByRole('button', { name: 'Close' }).click();
+    const editButton = page.getByRole('button', { name: `Edit note: ${title}`, exact: true });
+    await expect(editButton).toBeVisible();
+    const card = editButton.locator('..');
+    const cardChip = card.getByText(fileName, { exact: true });
+    await expect(cardChip).toBeVisible();
+
+    const attachmentLink = card.getByRole('link', { name: new RegExp(fileName.replace('.', '\\.')) });
+    const downloadPromise = page.waitForEvent('download');
+    await attachmentLink.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe(fileName);
+    const downloadPath = await download.path();
+    expect(downloadPath).not.toBeNull();
+    expect(await readFile(downloadPath as string, 'utf8')).toBe(fileContents);
+
+    await page.reload();
+    await expect(editButton).toBeVisible();
+    await expect(card.getByText(fileName, { exact: true })).toBeVisible();
+  });
 });
