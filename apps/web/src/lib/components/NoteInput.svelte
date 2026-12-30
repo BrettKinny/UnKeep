@@ -3,10 +3,11 @@
   import { MAX_NOTE_ATTACHMENTS, type NoteColor } from '@unkeep/core';
   import { noteStore } from '$lib/noteStore.svelte';
   import { toastStore } from '$lib/toast.svelte';
-  import { attachmentSizeError, safeAttachmentBlobType } from '$lib/attachments';
+  import { attachmentSizeError, isImageAttachment, safeAttachmentBlobType } from '$lib/attachments';
   import { extractPastedImages } from '$lib/clipboardPaste';
   import { colorMap } from '$lib/colors';
   import { isSaveChord, isTextEntryTarget } from '$lib/shortcuts';
+  import AttachmentChip from './AttachmentChip.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import PinIcon from './PinIcon.svelte';
 
@@ -27,6 +28,20 @@
   let pinned = $state(false);
   let color = $state<NoteColor>('default');
   let pendingAttachments = $state<PendingAttachment[]>([]);
+  let pendingImages = $derived(
+    pendingAttachments.filter(item => isImageAttachment({ mimeType: item.file.type })),
+  );
+  let pendingFiles = $derived(
+    pendingAttachments
+      .filter(item => !isImageAttachment({ mimeType: item.file.type }))
+      .map(item => ({
+        id: item.id,
+        name: item.file.name,
+        mimeType: item.file.type || 'application/octet-stream',
+        size: item.file.size,
+        url: item.previewUrl,
+      })),
+  );
   let saving = $state(false);
   let showColorPicker = $state(false);
   let listMode = $state(false);
@@ -110,7 +125,7 @@
     else void focusContentInput();
   }
 
-  function addPendingImages(files: readonly File[]) {
+  function addPendingFiles(files: readonly File[]) {
     const next: PendingAttachment[] = [];
     for (const file of files) {
       const sizeError = attachmentSizeError(file);
@@ -151,7 +166,7 @@
     });
     if (!images.length) return;
     event.preventDefault();
-    addPendingImages(images);
+    addPendingFiles(images);
   }
 
   function hasDraftBody(): boolean {
@@ -299,9 +314,9 @@
           });
         }}
       >
-        {#if pendingAttachments.length}
+        {#if pendingImages.length}
           <div class="grid grid-cols-2 gap-2 px-4 pt-3">
-            {#each pendingAttachments as attachment (attachment.id)}
+            {#each pendingImages as attachment (attachment.id)}
               <figure class="group/attachment relative overflow-hidden rounded">
                 <img
                   src={attachment.previewUrl}
@@ -320,6 +335,16 @@
                   <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
               </figure>
+            {/each}
+          </div>
+        {/if}
+        {#if pendingFiles.length}
+          <div class="grid gap-2 px-4 pt-3">
+            {#each pendingFiles as attachment (attachment.id)}
+              <AttachmentChip
+                {attachment}
+                onRemove={() => removePendingAttachment(attachment.id)}
+              />
             {/each}
           </div>
         {/if}
@@ -390,6 +415,23 @@
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
           </button>
+          <label
+            class="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
+            title="Add attachment"
+            aria-label="Add attachment"
+          >
+            <input
+              type="file"
+              class="sr-only"
+              onchange={(event) => {
+                const input = event.currentTarget;
+                const files = input.files ? [...input.files] : [];
+                if (files.length) addPendingFiles(files);
+                input.value = '';
+              }}
+            />
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+          </label>
           <button
             type="button"
             onmousedown={(e) => e.preventDefault()}
